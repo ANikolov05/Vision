@@ -1,0 +1,7 @@
+numpy>=2
+pillow>=11
+scipy>=1.14
+shapely>=2.1
+pyproj>=3.7
+pyarrow>=18
+requests>=2.32

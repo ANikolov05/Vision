@@ -2,7 +2,7 @@ import { ColorManagement, LinearSRGBColorSpace, Mesh, Raycaster, Scene, Vector2,
 import type { Venue } from '../../schema';
 import { eyeOf, focusOf, SeatStatus, type SeatMap } from '../../seatmap';
 import { buildContent, type Content } from '../build/content';
-import { buildExterior } from '../build/exterior';
+import { buildExterior, type Exterior } from '../build/exterior';
 import { buildHall } from '../build/hall';
 import {
   WebGLUnavailable, type QualityTier, type SceneState, type View, type Viewer as ViewerApi, type ViewerEvents,
@@ -13,16 +13,17 @@ import { breathe, runInChunks } from './chunks';
 import { Disposer } from './disposer';
 import { Input } from './Input';
 import { Materials } from './Materials';
-import { insideRing } from './math';
+import { clamp, insideRing } from './math';
 import { gpuIdle, Offscreen } from './Offscreen';
-import { Quality } from './Quality';
+import { canHdr, OVERLAY, Post } from './Post';
+import { lookOf, Quality, type Look } from './Quality';
 
 interface Hall {
   key: string;
   venue: Venue;
   group: Group;
   inside: Object3D;
-  outside: Object3D[];
+  outside: Exterior;
   owner: Disposer;
 }
 
@@ -40,14 +41,14 @@ export class Viewer implements ViewerApi {
   private renderer: WebGLRenderer;
   private scene = new Scene();
   private rig = new CameraRig();
-  private mats = new Materials();
+  private mats: Materials;
   private quality: Quality;
   private input: Input;
   private hall: Hall | null = null;
   private content: Content | null = null;
   private listeners: Listeners = {
     sectorhover: new Set(), sectorpick: new Set(), seathover: new Set(), seatpick: new Set(),
-    arrive: new Set(), qualitychange: new Set(), contextlost: new Set(),
+    arrive: new Set(), qualitychange: new Set(), contextlost: new Set(), surroundings: new Set(),
   };
 
   private loadId = 0;
@@ -89,11 +90,17 @@ export class Viewer implements ViewerApi {
   private still: boolean;
   /** Само когато процесорът рисува вместо видеокартата. */
   private offscreen: Offscreen | null = null;
+  /** Само на най-високото ниво. */
+  private post: Post | null = null;
+  private hdr = false;
+  /** Нараства при всяка смяна на вида; закъсняла компилация за стар вид се изхвърля. */
+  private lookId = 0;
   private again = false;
   /** Кога изгледът е скочил в сектор и кой изглед е последният, показан през буфера. */
   private jumped = -DOUBLE_TAP;
   private presented: View | null = null;
   private drawn = { calls: 0, triangles: 0 };
+  private shownAround = false;
 
   constructor(private readonly options: ViewerOptions) {
     const { canvas } = options;
@@ -120,6 +127,9 @@ export class Viewer implements ViewerApi {
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.setClearColor(0x07060a);
+    // Един кадър може да е от няколко минавания; броячите се нулират веднъж, в render().
+    this.renderer.info.autoReset = false;
+    this.rig.camera.layers.enable(OVERLAY);
     // Сцената няма вложени движещи се обекти; матриците се смятат само за каквото ги ползва.
     this.scene.matrixAutoUpdate = false;
 
@@ -136,6 +146,9 @@ export class Viewer implements ViewerApi {
         this.still = this.rig.still = true;
       },
     );
+
+    this.hdr = canHdr(context);
+    this.mats = new Materials(this.lookNow(), () => this.wake());
 
     canvas.style.display = 'block';
     canvas.style.width = '100%';
@@ -167,6 +180,7 @@ export class Viewer implements ViewerApi {
 
   private watch(canvas: HTMLCanvasElement): void {
     const { signal } = this.stop;
+    const context = this.renderer.getContext() as WebGL2RenderingContext;
     const size = new ResizeObserver(() => this.resize());
     // Самият canvas, а не родителят: докато е скрит, размерът му е нула и смяната се вижда чак при показване.
     size.observe(canvas);
@@ -187,7 +201,8 @@ export class Viewer implements ViewerApi {
         this.content?.release();
         this.hall?.owner.release();
         this.offscreen?.release();
-        this.mats.dispose();
+        this.post?.release();
+        this.mats.release();
         // Обикновено браузърът връща контекста до секунда-две.
         this.lostTimer = window.setTimeout(() => this.emit('contextlost', {}), 4000);
       },
@@ -198,6 +213,7 @@ export class Viewer implements ViewerApi {
       () => {
         clearTimeout(this.lostTimer);
         this.lost = false;
+        this.hdr = canHdr(context);
         this.resize();
         this.resume();
       },
@@ -286,6 +302,9 @@ export class Viewer implements ViewerApi {
       else this.render(performance.now());
     }
     this.loadFont(content);
+    // След първия кадър, за да не му пречат.
+    this.mats.fetchDetail();
+    if (this.offscreen) void this.compileRest(content);
   }
 
   private async buildHall(venue: Venue, key: string, stale: () => boolean): Promise<Hall | null> {
@@ -295,22 +314,27 @@ export class Viewer implements ViewerApi {
       owner.dispose();
       return null;
     }
-    const outside = buildExterior(venue, this.mats, owner);
-    built.group.add(...outside);
+    const outside = buildExterior(venue, this.mats, owner, () => this.wake());
+    built.group.add(...outside.objects);
     await breathe();
     return { key, venue, ...built, outside, owner };
   }
 
   private async compile(hall: Hall, content: Content): Promise<void> {
+    // Нивото може да се смени, докато се компилира; тогава новият вид идва с първия кадър.
     const probe = new Scene();
     // Всички материали, дори тези, които сегашният режим не ползва: смяната после е без засечка.
+    // Без видеокарта компилира процесорът и първият кадър не чака ненужните; те идват след него.
     const all: Object3D[] = [hall.group, content.group];
     const any = content.seats.batches[0]?.seatGeo[0];
-    if (any) for (const m of this.mats.list) all.push(new Mesh(any, m));
+    const used = new Set<unknown>();
+    for (const o of all) o.traverse((m) => used.add((m as Partial<Mesh>).material));
+    const first = this.mats.list.filter((m) => !this.offscreen || used.has(m));
+    if (any) for (const m of first) all.push(new Mesh(any, m));
     probe.add(...all);
     // Първо по един материал, с дъх между тях; общото извикване после само чака готовото.
     const one = new Scene();
-    for (const m of any ? this.mats.list : []) {
+    for (const m of any ? first : []) {
       if (this.lost || this.disposed) return;
       one.add(new Mesh(any, m));
       this.renderer.compile(one, this.rig.camera);
@@ -327,6 +351,19 @@ export class Viewer implements ViewerApi {
       if (this.lost || this.disposed) return;
       program.getUniforms();
       await breathe();
+    }
+  }
+
+  /** Останалите програми, по една в свободно време. */
+  private async compileRest(content: Content): Promise<void> {
+    const any = content.seats.batches[0]?.seatGeo[0];
+    const { info } = this.renderer;
+    for (const m of any ? this.mats.list : []) {
+      await idle();
+      if (this.content !== content || this.lost || this.disposed) return;
+      const n = info.programs?.length ?? 0;
+      this.renderer.compile(new Mesh(any, m), this.rig.camera);
+      if ((info.programs?.length ?? 0) > n) info.programs?.at(-1)?.getUniforms();
     }
   }
 
@@ -507,7 +544,44 @@ export class Viewer implements ViewerApi {
     this.applyQuality();
   }
 
+  private lookNow(): Look {
+    return lookOf(this.quality.tier, this.offscreen !== null, this.hdr);
+  }
+
+  /**
+   * Сменя шейдърите за новото ниво. Те се компилират предварително, докато сцената още се рисува със
+   * старите; иначе смяната насред движение е засечка точно на бавните устройства.
+   */
+  private async applyLook(): Promise<void> {
+    const look = this.lookNow();
+    const id = ++this.lookId;
+    const now = this.mats.look;
+    if (look.tier === now.tier && look.hdr === now.hdr) return;
+    const shape = this.content?.seats.batches[0]?.seatGeo[0];
+    if (this.compiled && shape && !this.lost) {
+      const next = this.mats.preview(look);
+      const probe = new Scene();
+      probe.add(...next.map((m) => new Mesh(shape, m)));
+      try {
+        await Promise.race([this.renderer.compileAsync(probe, this.rig.camera), new Promise((r) => setTimeout(r, 8000))]);
+        if (this.disposed || id !== this.lookId) return;
+        this.mats.setLook(look);
+        // Програмите се делят по съдържание: истинските материали ги поемат, преди образците да ги пуснат.
+        this.renderer.compile(this.scene, this.rig.camera);
+      } finally {
+        for (const m of next) m.dispose();
+      }
+    } else this.mats.setLook(look);
+    if (!look.hdr) {
+      this.post?.release();
+      this.post = null;
+    }
+    this.quality.hold(700);
+    this.wake();
+  }
+
   private applyQuality(): void {
+    void this.applyLook();
     this.resize();
     this.applyDetail();
     this.refreshNear();
@@ -601,7 +675,11 @@ export class Viewer implements ViewerApi {
     const inside = y < hall.venue.shell.roof - 0.6 && insideRing(hall.venue.shell.outer, x, z);
     U.uIn.value = inside ? 1 : 0;
     hall.inside.visible = inside;
-    for (const o of hall.outside) o.visible = !inside;
+    // Пробните кадри при загряване не бива да започват свалянето.
+    if (!this.warming) {
+      const passing = this.rig.view.kind === 'seat';
+      this.around(hall.outside.show({ visible: !inside, passing, camera, renderer: this.renderer, tier: this.quality.tier, still: this.still }));
+    }
     content.seats.update(camera, this.quality.detail);
     for (const o of content.gear) o.visible = this.rig.house < 1;
 
@@ -617,13 +695,26 @@ export class Viewer implements ViewerApi {
       plates.arrange(camera, this.rig.size.h);
     }
 
-    this.renderer.render(this.scene, camera);
+    const { roof } = hall.venue.shell;
+    this.mats.view(inside, this.rig.house, clamp(y / roof - 0.8, 0, 1));
+    this.renderer.info.reset();
+    if (this.mats.look.hdr) {
+      this.post ??= new Post(this.renderer, U.uT);
+      this.post.draw(this.scene, camera, plates.visible);
+    } else this.renderer.render(this.scene, camera);
     this.drawn.calls = this.renderer.info.render.calls;
     this.drawn.triangles = this.renderer.info.render.triangles;
     if (arrived) {
       this.pointerDirty = true;
       this.emit('arrive', { view: this.rig.view });
     }
+  }
+
+  /** Източниците на снимката се показват само докато тя се вижда. */
+  private around(shown: boolean): void {
+    if (shown === this.shownAround) return;
+    this.shownAround = shown;
+    this.emit('surroundings', { shown });
   }
 
   // Посочване
@@ -739,11 +830,20 @@ export class Viewer implements ViewerApi {
     this.hall?.owner.dispose();
     this.mats.dispose();
     this.offscreen?.release();
+    this.post?.release();
     this.scene.clear();
     this.renderer.renderLists.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }
+}
+
+/** Когато страницата няма друга работа. Safari още няма requestIdleCallback. */
+function idle(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => resolve(), { timeout: 4000 });
+    else setTimeout(resolve, 200);
+  });
 }
 
 /** Следващият кадър или, ако браузърът ги е спрял, четвърт секунда. */

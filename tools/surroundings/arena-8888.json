@@ -1,0 +1,38 @@
+{
+  "id": "arena-8888",
+  "crs": "EPSG:7801",
+  "overture": "2026-12-16.0",
+  "centre": [325372.4, 4728398.4],
+  "turn": 42,
+  "fetchRadius": 1700,
+  "near": [324572, 4727598, 326172, 4729198],
+  "far": [322372, 4725398, 328372, 4731398],
+  "remove": ["Арена 8888 София"],
+  "clear": [[-67, -70], [74, -70], [74, 56], [-67, 56]],
+  "pavingSample": [[-88, -40], [-70, -40], [-70, 20], [-88, 20]],
+  "buildingRadius": 1300,
+  "treeRadius": 760,
+  "treeLimit": 3200,
+  "carRadius": 1500,
+  "lampRadius": 1450,
+  "serviceLampRadius": 420,
+  "lightHalf": 1450,
+  "lightPixels": 1024,
+  "budgetKB": { "low": [235, 95], "high": [850, 330] },
+  "photoCredit": "© „ГИС-София“ ЕООД / Столична община, Ортофотоплан 2024, CC BY 4.0 (преобразувана)",
+  "credits": [
+    {
+      "short": { "bg": "ГИС-София", "en": "GIS-Sofia" },
+      "label": { "bg": "Снимка: © „ГИС-София“ ЕООД / Столична община, Ортофотоплан 2024, CC BY 4.0 (преобразувана)", "en": "Photo: © GIS-Sofia Ltd / Sofia Municipality, Orthophoto 2024, CC BY 4.0 (modified)" },
+      "href": "https://urbandata.sofia.bg/dataset/ortophoto_sf_2024",
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "short": { "bg": "OpenStreetMap, Overture", "en": "OpenStreetMap, Overture" },
+      "label": { "bg": "Сгради и пътища: © OpenStreetMap contributors, Overture Maps Foundation, ODbL 1.0", "en": "Buildings and roads: © OpenStreetMap contributors, Overture Maps Foundation, ODbL 1.0" },
+      "href": "https://www.openstreetmap.org/copyright",
+      "license": "https://opendatacommons.org/licenses/odbl/1-0/"
+    }
+  ],
+  "then": ["npx", "tsx", "scripts/gen-arena-8888.ts"]
+}

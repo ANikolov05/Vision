@@ -13,7 +13,7 @@ export const CROWD_VERT =
   /* glsl */ `
 attribute float part;
 uniform float uT,uAct,uHouse,uArms,uBounce;uniform vec4 uNear;
-varying vec3 p,n,c;
+varying vec3 p,n,c;varying vec2 o;
 void main(){
   float u=iD.z,k=iD.w;bool act=iS<-.5,stand=iC.a>.2&&iC.a<.8;
   if(!act&&(iC.a<.5||abs(iD.y-uAct)<.5))k*=1.-uHouse;
@@ -38,15 +38,16 @@ void main(){
   #endif
   if(part<.5){c=mix(vec3(.2,.19,.25),vec3(.62,.5,.5),fract(u*91.));if(fract(u*17.)>.88)c=vec3(.95);}
   else c=part<1.5&&face<.05?mix(vec3(.12,.08,.07),vec3(.5,.34,.2),fract(u*53.)):vec3(.78,.58,.48);
-  if(act)c=part<.5?vec3(1.5):c*1.5;
+  if(act&&part<.5)c=vec3(.9);
+  // Долу хората се засенчват един друг; косата и ушите пропускат светлина.
+  o=vec2(act?1.:mix(.22,1.,smoothstep(.45,1.15,q.y)),part<.5?.08:.35);
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`;
 export const CROWD_FRAG =
   LIT +
   /* glsl */ `
-uniform vec3 uRim;varying vec3 p,n,c;
+varying vec3 p,n,c;varying vec2 o;
 void main(){
-  vec3 N=normalize(n),v=normalize(cameraPosition-p);
-  float f=pow(1.-min(abs(dot(N,v)),1.),2.5);
-  gl_FragColor=vec4(lit(c,p,N)+f*uRim*(1.-uHouse),1.);
+  Surf s=Surf(srgb(c),.8,0.,o.x,o.y);
+  gl_FragColor=vec4(finish(air(shade(s,p,normalize(n),normalize(cameraPosition-p)),p)),1.);
 }`;

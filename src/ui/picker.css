@@ -370,6 +370,81 @@
   border-radius: 0 var(--radius) var(--radius) 0;
 }
 
+/* Източниците на снимката и сградите около залата: ред над бутоните. Мястото им е запазено и докато
+   снимката се зарежда, за да не подскочи залата. */
+.sp-tools:has(.sp-credit) {
+  flex-wrap: wrap;
+}
+.sp-credit {
+  position: relative;
+  order: -1;
+  flex: 0 0 100%;
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+.sp:not([data-renderer='3d']) .sp-credit {
+  display: none;
+}
+.sp:not([data-around]) .sp-credit {
+  visibility: hidden;
+}
+.sp:not([data-around]):is([data-step='seat'], [data-step='chosen']) .sp-credit {
+  display: none;
+}
+.sp-credit summary {
+  position: relative;
+  width: fit-content;
+  padding: 2px 8px 3px;
+  border-radius: 8px;
+  list-style: none;
+  background: rgb(23 20 27 / 0.8);
+  color: #e6e2ea;
+  pointer-events: auto;
+}
+.sp-credit summary::-webkit-details-marker {
+  display: none;
+}
+.sp-credit summary::after {
+  content: '';
+  position: absolute;
+  inset: -14px 0 -8px;
+}
+.sp-credit summary span {
+  display: block;
+}
+.sp-credit summary:hover,
+.sp-credit[open] summary {
+  color: #fff;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.sp-credit ul {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: min(420px, 100cqw - 24px);
+  max-height: calc(100cqh - 130px);
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 14px;
+  list-style: none;
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--on-paper);
+  font-size: 14px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.55);
+  pointer-events: auto;
+}
+.sp-credit a {
+  display: block;
+  padding: 12px 0;
+  color: inherit;
+}
+.sp-credit li + li {
+  border-top: 1px solid rgb(0 0 0 / 0.14);
+}
+
 /* Панел: лист отдолу на телефон, карта вдясно на широк екран */
 .sp-panel {
   position: absolute;
@@ -1100,5 +1175,18 @@
   }
   .sp-nudge button {
     padding: 0;
+  }
+}
+
+/* Когато има място, източниците са вдясно от бутоните и залата остава по-голяма. */
+@container picker (min-width: 1100px) and (min-height: 481px) {
+  .sp-tools:has(.sp-credit) {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+  }
+  .sp-credit {
+    order: 1;
+    flex: none;
+    margin-left: 6px;
   }
 }

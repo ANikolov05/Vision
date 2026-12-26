@@ -4,7 +4,7 @@ import { mix, dist, type SeatMap } from '../../seatmap';
 import type { Disposer } from '../core/disposer';
 import type { Materials } from '../core/Materials';
 import { blend, boundsOf, shade, spanAt } from '../core/math';
-import { Geo, type P3 } from './geo';
+import { Geo, Mat, type Ao, type P3 } from './geo';
 
 const v = (p: Pt, y: number): P3 => [p[0], y, p[1]];
 
@@ -35,28 +35,36 @@ export function* buildHall(venue: Venue, mats: Materials, owner: Disposer): Gene
   const at = (a: readonly Pt[], i: number) => a[i % n]!;
 
   // Под трибуните подът е по-тъмен и малко по-ниско.
+  g.use(Mat.Concrete, 0.5);
   for (let i = 1; i < n - 1; i++)
     g.quad(v(R.outer[0]!, -0.03), v(R.outer[i]!, -0.03), v(R.outer[i + 1]!, -0.03), v(R.outer[i + 1]!, -0.03), shade(theme.floor, 0.6), true);
   const [x, z] = floor.center;
   const [hw, hd] = [floor.width / 2, floor.depth / 2];
-  g.quad([x - hw, 0, z + hd], [x + hw, 0, z + hd], [x + hw, 0, z - hd], [x - hw, 0, z - hd], theme.floor);
+  g.use(Mat.Rubber).quad([x - hw, 0, z + hd], [x + hw, 0, z + hd], [x + hw, 0, z - hd], [x - hw, 0, z - hd], theme.floor);
 
   const { frontWall, concourse, roof, flare } = shell;
+  // Стените потъмняват към ъгъла с пода, а под тавана и зад последния ред няма откъде да дойде светлина.
+  const [foot, top]: [Ao, Ao] = [[0.45, 0.45, 1, 1], [0.75, 0.75, 0.4, 0.4]];
   for (let i = 0; i < n; i++) {
     const [f, F, b, B, o, O] = [at(R.front, i), at(R.front, i + 1), at(R.back, i), at(R.back, i + 1), at(R.outer, i), at(R.outer, i + 1)];
     const [y, Y] = [R.rim[i]!, R.rim[(i + 1) % n]!];
-    g.quad(v(f, 0), v(F, 0), v(F, frontWall), v(f, frontWall), theme.wall);
-    g.quad(v(F, 0), v(f, 0), v(f, frontWall), v(F, frontWall), theme.wall);
+    g.use(Mat.Paint);
+    g.quad(v(f, 0), v(F, 0), v(F, frontWall), v(f, frontWall), theme.wall, false, foot);
+    g.quad(v(F, 0), v(f, 0), v(f, frontWall), v(F, frontWall), theme.wall, false, foot);
     const [s, S] = [grow(f, 0.997), grow(F, 0.997)];
-    glow.quad(v(s, frontWall - 0.35), v(S, frontWall - 0.35), v(S, frontWall - 0.05), v(s, frontWall - 0.05), strip(venue));
-    g.quad(v(b, concourse), v(B, concourse), v(O, concourse), v(o, concourse), shade(theme.wall, 0.785), true);
+    glow.power(3).quad(v(s, frontWall - 0.35), v(S, frontWall - 0.35), v(S, frontWall - 0.05), v(s, frontWall - 0.05), strip(venue));
+    g.use(Mat.Concrete);
+    g.quad(v(b, concourse), v(B, concourse), v(O, concourse), v(o, concourse), shade(theme.wall, 0.785), true, [0.8, 0.8, 0.4, 0.4]);
     g.quad(v(b, concourse), v(B, concourse), v(O, concourse), v(o, concourse), shade(theme.wall, 0.785));
-    g.quad(v(o, concourse), v(O, concourse), v(O, roof), v(o, roof), shade(theme.wall, 0.743));
-    g.quad(v(o, 0), v(O, 0), v(O, concourse), v(o, concourse), shade(theme.wall, 0.5));
+    g.use(Mat.Paint);
+    g.quad(v(o, concourse), v(O, concourse), v(O, roof), v(o, roof), shade(theme.wall, 0.743), false, top);
+    g.use(Mat.Paint, 0.4).quad(v(o, 0), v(O, 0), v(O, concourse), v(o, concourse), shade(theme.wall, 0.5));
 
     // Фасада: редуващи се панели, светещ корниз и вертикални ленти с различна височина.
-    glow.quad(v(grow(O, flare), 0), v(grow(o, flare), 0), v(o, y), v(O, Y), shade(theme.wall, i % 2 ? 0.58 : 0.73));
-    glow.quad(v(o, y), v(O, Y), v(grow(O, 1.012), Y), v(grow(o, 1.012), y), '#fff3e4');
+    glow.power(1).quad(v(grow(O, flare), 0), v(grow(o, flare), 0), v(o, y), v(O, Y), shade(theme.wall, i % 2 ? 0.58 : 0.73));
+    // Малко пред стената, иначе светлите точки пробиват през шева ѝ навътре.
+    glow.power(1.5).quad(v(grow(o, 1.004), y), v(grow(O, 1.004), Y), v(grow(O, 1.012), Y), v(grow(o, 1.012), y), '#fff3e4');
+    glow.power(1.3);
     const w = dist(o, O);
     const m = Math.round(w / 3);
     const [dx, dz] = [((O[0] - o[0]) / w) * 0.12, ((O[1] - o[1]) / w) * 0.12];
@@ -71,6 +79,7 @@ export function* buildHall(venue: Venue, mats: Materials, owner: Disposer): Gene
     }
   }
   // Таванът гледа надолу: отгоре не се вижда и залата остава отворена за общия изглед.
+  g.use(Mat.Paint, 0.7);
   for (let i = 1; i < n - 1; i++)
     g.quad(v(R.outer[0]!, roof), v(R.outer[i]!, roof), v(R.outer[i + 1]!, roof), v(R.outer[i + 1]!, roof), shade(theme.wall, 0.38));
   yield;
@@ -91,7 +100,7 @@ export function* buildHall(venue: Venue, mats: Materials, owner: Disposer): Gene
 
 /** Ферми под покрива: главните са през 9 м по дългата ос, изрязани по стените. */
 function trusses(venue: Venue, outer: readonly Pt[]): Geo {
-  const g = new Geo();
+  const g = new Geo().use(Mat.Metal);
   const b = boundsOf(outer);
   const { roof } = venue.shell;
   const metal = '#6a6574';
@@ -142,27 +151,30 @@ export function* buildSteps(venue: Venue, map: SeatMap, open: readonly boolean[]
         const y = h0 + rise * r;
         const [l, e, L, E] = [mix(a, d, r / rows), mix(b, c, r / rows), mix(a, d, (r + 1) / rows), mix(b, c, (r + 1) / rows)];
         const y0 = r ? y - rise : h0 - chin;
-        facing(g, [0, 1, 0], v(l, y), v(e, y), v(E, y), v(L, y), tread);
-        facing(g, f, v(l, y0), v(e, y0), v(e, y), v(l, y), r ? riser : lip);
+        g.use(Mat.Concrete);
+        // Сянка в ъгъла под следващото стъпало и под столовете.
+        facing(g, [0, 1, 0], v(l, y), v(e, y), v(E, y), v(L, y), tread, [0.9, 0.9, 0.4, 0.4]);
+        facing(g, f, v(l, y0), v(e, y0), v(e, y), v(l, y), r ? riser : lip, [0.4, 0.4, 0.85, 0.85]);
         facing(g, ab, v(l, y - 0.6), v(L, y - 0.6 + rise), v(L, y), v(l, y), side);
         facing(g, ba, v(e, y - 0.6), v(E, y - 0.6 + rise), v(E, y), v(e, y), side);
       }
       const y1 = s.top;
+      g.ao = 0.5;
       facing(g, [0, -1, 0], v(a, h0 - 0.6), v(b, h0 - 0.6), v(c, y1 - 0.6 + rise), v(d, y1 - 0.6 + rise), side);
     }
     if (ledFascia) {
       const p = (q: Pt, y: number): P3 => [q[0] + f[0] * 0.05, y, q[1] + f[2] * 0.05];
-      glow.quad(p(a, h0 - 0.5), p(b, h0 - 0.5), p(b, h0 - 0.3), p(a, h0 - 0.3), shade(strip(venue), open[s.index] ? 1 : 0.23));
+      glow.power(open[s.index] ? 3 : 1).quad(p(a, h0 - 0.5), p(b, h0 - 0.5), p(b, h0 - 0.3), p(a, h0 - 0.3), shade(strip(venue), open[s.index] ? 1 : 0.23));
     }
     yield;
   }
 }
 
 /** Четириъгълник, обърнат към зададената посока, независимо от реда на върховете. */
-function facing(g: Geo, to: P3, a: P3, b: P3, c: P3, d: P3, color: string): void {
+function facing(g: Geo, to: P3, a: P3, b: P3, c: P3, d: P3, color: string, ao?: Ao): void {
   const u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
   const w = [d[0] - b[0], d[1] - b[1], d[2] - b[2]] as const;
   const dot =
     (u[1] * w[2] - u[2] * w[1]) * to[0] + (u[2] * w[0] - u[0] * w[2]) * to[1] + (u[0] * w[1] - u[1] * w[0]) * to[2];
-  g.quad(a, b, c, d, color, dot < 0);
+  g.quad(a, b, c, d, color, dot < 0, ao);
 }

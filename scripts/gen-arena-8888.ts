@@ -6,7 +6,7 @@
  * Височините, стъпката между местата и правостоящата зона не са от схемата, а наши предположения.
  * Залата не е потвърдила нищо, затова всичко е `approximate`.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { EventInput, Mode, Pt, VenueInput } from '../src/schema';
 
 type SectorInput = VenueInput['sectors'][number];
@@ -109,6 +109,9 @@ sectors.push({
 
 const oct = (a: [number, number][]) => a.map(([x, y]) => P(x, y));
 
+/** Прави се от tools/surroundings/build.py. */
+const surroundings = JSON.parse(readFileSync(new URL('../data/surroundings/arena-8888.json', import.meta.url), 'utf8')) as NonNullable<VenueInput['exterior']>['surroundings'];
+
 const venue: VenueInput = {
   id: 'arena-8888',
   name: { bg: 'Арена 8888', en: 'Arena 8888' },
@@ -132,7 +135,7 @@ const venue: VenueInput = {
       { width: 6.4, height: 8, at: [19, 8.2, 2.4], turn: -20 },
     ],
   },
-  exterior: { cityLights: 2600, roadX: -96 },
+  exterior: { cityLights: 2600, roadX: -96, surroundings },
   stands: [
     { id: 'A', name: { bg: 'Трибуна A', en: 'Stand A' } },
     { id: 'B', name: { bg: 'Трибуна B', en: 'Stand B' } },
@@ -144,8 +147,8 @@ const venue: VenueInput = {
   theme: { primary: '#d9122e' },
   approximate: true,
   sourceNote: {
-    bg: 'Планът е свален от схема на залата. Височините, стъпката между местата и правостоящата зона са наши предположения. Залата не е потвърдила нищо от това.',
-    en: 'The plan was traced from a seating plan. The heights, the seat spacing and the standing zone are our assumptions. The venue has confirmed none of this.',
+    bg: 'Планът е свален от схема на залата. Височините, стъпката между местата и правостоящата зона са наши предположения. Оста на залата следва истинската сграда, но в кой край е сцената не е известно: приели сме югозападния. Залата не е потвърдила нищо от това.',
+    en: 'The plan was traced from a seating plan. The heights, the seat spacing and the standing zone are our assumptions. The hall follows the axis of the real building, but which end holds the stage is not known: we assumed the south-west one. The venue has confirmed none of this.',
   },
 };
 

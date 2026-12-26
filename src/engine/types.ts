@@ -44,6 +44,8 @@ export interface ViewerEvents {
   /** Камерата стигна до зададения изглед. */
   arrive: { view: View };
   qualitychange: { tier: QualityTier; pixelRatio: number };
+  /** Истинската околност (снимка и сгради) се появи или скри; тогава източниците ѝ трябва да се виждат. */
+  surroundings: { shown: boolean };
   /** WebGL контекстът е загубен и не се възстанови. Интерфейсът минава на 2D. */
   contextlost: Record<string, never>;
 }

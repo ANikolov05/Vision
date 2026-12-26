@@ -1,3 +1,5 @@
+import { FINISH } from './tone';
+
 /** Светещи точки. `d`: цвят и собствен параметър (фаза или скорост). */
 const vert = (body: string) => /* glsl */ `
 attribute vec4 d;uniform float uT,uHouse,uPx,uIn;varying vec3 c;
@@ -11,6 +13,8 @@ export const PHONE_VERT = vert(
 );
 export const CITY_VERT = vert('a=.75*(1.-uIn);s=2.6;');
 export const CAR_VERT = vert('p.z=mod(p.z+uT*d.w+350.,700.)-350.;a=1.-uIn;s=2.4;');
-export const POINT_FRAG = /* glsl */ `
+export const POINT_FRAG =
+  FINISH +
+  /* glsl */ `
 varying vec3 c;
-void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(c*(1.-smoothstep(0.,.5,r)),1.);}`;
+void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(spill(c*(1.-smoothstep(0.,.5,r))),1.);}`;

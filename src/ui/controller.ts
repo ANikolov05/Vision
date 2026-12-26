@@ -643,6 +643,7 @@ export class PickerController implements PickerHandle {
     viewer.on('sectorpick', (e) => this.#act('pointer', () => this.#store.openSector(e.sector)));
     viewer.on('seatpick', (e) => this.#act('pointer', () => this.#store.pickSeat(e.seat)));
     viewer.on('contextlost', () => this.#drop3d('off'));
+    viewer.on('surroundings', (e) => this.#root.toggleAttribute('data-around', e.shown));
   }
 
   /** Минава на схемата, без да губи избора. */
@@ -653,6 +654,7 @@ export class PickerController implements PickerHandle {
     this.#viewer = null;
     this.#engine = state;
     this.#shown = null;
+    this.#root.removeAttribute('data-around');
     try {
       viewer?.dispose();
     } catch (error) {

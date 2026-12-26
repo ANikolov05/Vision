@@ -3,6 +3,7 @@ import type { Venue } from '../../schema';
 import type { Disposer } from '../core/disposer';
 import type { Materials } from '../core/Materials';
 import { boundsOf, noise } from '../core/math';
+import { Surroundings, type OutsideFrame } from './surroundings';
 
 /** Облак от светещи точки: по 7 числа на точка (x, y, z, r, g, b, параметър). */
 export function glowPoints(data: number[], mat: ShaderMaterial, owner: Disposer): Points {
@@ -22,8 +23,37 @@ export function glowPoints(data: number[], mat: ShaderMaterial, owner: Disposer)
   return m;
 }
 
+/** Всичко извън залата. `show` се вика всеки кадър и казва дали се вижда истинската околност. */
+export interface Exterior {
+  objects: Object3D[];
+  show(frame: OutsideFrame): boolean;
+}
+
+/** Истинската околност, ако залата я описва, иначе условен нощен град. `wake` иска нов кадър. */
+export function buildExterior(venue: Venue, mats: Materials, owner: Disposer, wake: () => void): Exterior {
+  const city = buildCity(venue, mats, owner);
+  const data = venue.exterior.surroundings;
+  if (!data) {
+    return {
+      objects: city,
+      show({ visible }) {
+        for (const o of city) o.visible = visible;
+        return false;
+      },
+    };
+  }
+  const real = new Surroundings(data, venue, mats, owner, city, wake);
+  return {
+    objects: [...city, real.group],
+    show(frame) {
+      real.frame(frame);
+      return real.shown;
+    },
+  };
+}
+
 /** Нощният град около залата: улични светлини, булевард с коли и земята. */
-export function buildExterior(venue: Venue, mats: Materials, owner: Disposer): Object3D[] {
+function buildCity(venue: Venue, mats: Materials, owner: Disposer): Object3D[] {
   const { cityLights, roadX } = venue.exterior;
   const b = boundsOf(venue.shell.outer);
   const radius = Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2;

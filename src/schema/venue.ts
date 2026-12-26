@@ -118,6 +118,42 @@ const Theme = z.strictObject({
   courtSurround: Hex.default('#2f4a63'),
 });
 
+/** Файл от същия сайт, получен от tools/surroundings. */
+const Asset = z.string().regex(/^\/[\w./-]+$/, 'Път от корена на сайта, без друг адрес');
+
+/** Квадратна снимка, север нагоре, в метри от центъра на залата: западен ръб, северен ръб, страна. */
+const AerialPhoto = z.strictObject({
+  west: z.number(),
+  north: z.number(),
+  size: positive,
+  /** За телефон и за голям екран. */
+  low: Asset,
+  high: Asset,
+});
+
+/**
+ * Истинската околност: въздушна снимка и сгради. Прави се от tools/surroundings и не се пише на ръка.
+ * Без нея, или ако файловете не се заредят, около залата е условен нощен град.
+ */
+export const Surroundings = z.strictObject({
+  /** На колко градуса от изток към север сочи оста +x на залата. */
+  turn: z.number().min(-360).max(360),
+  /** Подробна снимка около залата и по-груба до хоризонта. */
+  near: AerialPhoto,
+  far: AerialPhoto,
+  /** Карта на уличните лампи (R), сенките до сградите (G) и платното (B) по осите на залата; `half` е половината ѝ страна в метри. */
+  light: z.strictObject({ src: Asset, half: positive }),
+  /** Сгради, пътища, лампи и дървета; форматът е описан в tools/surroundings/README.md. */
+  model: Asset,
+  /** Задължителните надписи за източниците. `short` се вижда винаги, `label` и връзката към лиценза при отваряне. */
+  credits: z
+    .array(z.strictObject({ short: Localized, label: Localized, href: z.url({ protocol: /^https$/ }), license: z.url({ protocol: /^https$/ }) }))
+    .min(1),
+  /** Височини на сгради са пресметнати по етажи или предположени. Показва се в интерфейса. */
+  approximateHeights: z.boolean().default(true),
+});
+export type Surroundings = z.infer<typeof Surroundings>;
+
 export const Venue = z
   .strictObject({
     id: Slug,
@@ -135,6 +171,7 @@ export const Venue = z
         cityLights: z.number().int().min(0).max(4000).default(0),
         /** Булевард край залата: разстояние по x от центъра. */
         roadX: z.number().optional(),
+        surroundings: Surroundings.optional(),
       })
       .default({ cityLights: 0 }),
     stands: z.array(z.strictObject({ id: z.string().min(1), name: Localized })).min(1),

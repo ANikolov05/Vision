@@ -23,6 +23,17 @@ export const DETAIL: Record<QualityTier, Detailing> = {
   high: { near: 13, fine: 5, mid: 50, seat: 40, thin: 1, thinFrom: Infinity, phones: 1 },
 };
 
+/**
+ * Колко струва един пиксел. `tier` е #define TIER в шейдърите (вж. shaders/lit.ts): 0 без видеокарта,
+ * 1 low, 2 medium, 3 high. `hdr` включва буфера с плаваща запетая и ореолите от core/Post.ts.
+ */
+export interface Look {
+  tier: 0 | 1 | 2 | 3;
+  hdr: boolean;
+}
+export const lookOf = (tier: QualityTier, least: boolean, canHdr: boolean): Look =>
+  least ? { tier: 0, hdr: false } : { tier: tier === 'low' ? 1 : tier === 'medium' ? 2 : 3, hdr: tier === 'high' && canHdr };
+
 interface Level {
   tier: QualityTier;
   ratio: number;

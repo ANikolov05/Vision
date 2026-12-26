@@ -1,7 +1,7 @@
 import { Color } from 'three';
 import type { Venue } from '../../schema';
 import { COURTS } from '../../seatmap/focus';
-import type { Geo, P3 } from './geo';
+import { Mat, type Geo, type MatId, type P3 } from './geo';
 
 type CourtMode = keyof typeof COURTS;
 type P2 = readonly [number, number];
@@ -25,6 +25,11 @@ class Pen {
     private readonly center: P2,
     private readonly alongX: boolean,
   ) {}
+
+  use(mat: MatId, ao = 1): this {
+    this.geo.use(mat, ao);
+    return this;
+  }
 
   at(u: number, y: number, v: number): P3 {
     const [cx, cz] = this.center;
@@ -120,6 +125,7 @@ export function buildCourt(mode: CourtMode, venue: Venue, solid: Geo, glow: Geo)
   const alongX = venue.courtAxis === 'x';
   const s = new Pen(solid, center, alongX);
   const g = new Pen(glow, center, alongX);
+  glow.power(0.75);
   if (mode === 'basketball') basketball(venue, s, g);
   else if (mode === 'volleyball') volleyball(venue, s, g);
   else ring(venue, s);
@@ -128,16 +134,17 @@ export function buildCourt(mode: CourtMode, venue: Venue, solid: Geo, glow: Geo)
 function basketball({ theme }: Venue, s: Pen, g: Pen): void {
   const L = COURTS.basketball.length / 2;
   const W = COURTS.basketball.width / 2;
-  s.rect(Y.surround, -L - 2.4, L + 2.4, -W - 2, W + 2, theme.courtSurround);
+  s.use(Mat.Lacquer).rect(Y.surround, -L - 2.4, L + 2.4, -W - 2, W + 2, theme.courtSurround);
   // Надлъжни ивици с леко различен тон: от близо подът се чете като паркет.
   const TONE = [1, 0.95, 1.03, 0.97, 1.01, 0.94];
   const strips = 15;
+  s.use(Mat.Wood);
   for (let i = 0; i < strips; i++) {
     const v = -W + (i * 2 * W) / strips;
     s.rect(Y.floor, -L, L, v, v + (2 * W) / strips, shade(theme.courtFloor, TONE[(i * 5) % TONE.length]!));
   }
 
-  s.frame(-L, L, -W, W);
+  s.use(Mat.Lacquer).frame(-L, L, -W, W);
   s.rect(Y.line, -LINE / 2, LINE / 2, -W + LINE / 2, W - LINE / 2, WHITE);
   s.arc(0, 0, 1.8, 0, Math.PI * 2, 32);
 
@@ -149,6 +156,7 @@ function basketball({ theme }: Venue, s: Pen, g: Pen): void {
   const straight = Math.sqrt(THREE ** 2 - CORNER ** 2);
   for (const side of [-1, 1]) {
     const u = (fromBaseline: number) => side * (L - fromBaseline);
+    s.use(Mat.Lacquer);
     const span = (a: number, b: number) => [Math.min(u(a), u(b)), Math.max(u(a), u(b))] as const;
     const [k0, k1] = span(LINE / 2, KEY);
     s.rect(Y.paint, k0, k1, -KEY_HALF, KEY_HALF, theme.courtSurround);
@@ -174,9 +182,11 @@ function hoop(pad: string, s: Pen, g: Pen, u: (fromBaseline: number) => number, 
   const RIM = 3.05;
   const BOARD = 1.2;
   // Стойка зад крайната линия и рамо напред до таблото.
+  s.use(Mat.Plastic);
   s.box(u(-2.6), 0.42, 0, 1.5, 0.8, 1.1, pad);
   s.box(u(-2.6), 0.86, 0, 1.3, 0.08, 0.9, DARK);
   s.box(u(-1.8), 1.0, 0, 0.12, 1.9, 0.7, pad);
+  s.use(Mat.Metal);
   s.bar([u(-2.3), 0.9, 0], [u(-0.5), 3.1, 0], 0.22, METAL);
   s.bar([u(-0.55), 3.05, 0], [u(BOARD - 0.08), 3.2, 0], 0.18, METAL);
   s.bar([u(-2.9), 0.9, 0], [u(-0.6), 3.45, 0], 0.09, METAL);
@@ -191,6 +201,7 @@ function hoop(pad: string, s: Pen, g: Pen, u: (fromBaseline: number) => number, 
   };
   rect(g, 0.9, bottom, top, 0.06, '#e9edf2');
   rect(g, 0.295, RIM, RIM + 0.45, 0.045, '#e9edf2');
+  s.use(Mat.Plastic);
   s.box(b, bottom - 0.05, 0, 0.09, 0.09, 1.86, pad);
 
   const r = 0.225;
@@ -200,10 +211,12 @@ function hoop(pad: string, s: Pen, g: Pen, u: (fromBaseline: number) => number, 
     const a = (i / n) * Math.PI * 2;
     return [c + Math.cos(a) * k, y, Math.sin(a) * k];
   };
+  s.use(Mat.Metal);
   s.bar([b, RIM - 0.02, 0], [c + (b - c) * (r / Math.abs(b - c)), RIM - 0.02, 0], 0.1, '#e2571e');
   for (let i = 0; i < n; i++) {
     g.bar(p(i, r, RIM), p(i + 1, r, RIM), 0.03, '#f0622a');
     // Мрежа: кръстосани нишки, които се стесняват надолу.
+    s.use(Mat.Fabric);
     for (const turn of [-1, 1]) {
       s.bar(p(i, r, RIM), p(i + turn * 0.9, 0.17, RIM - 0.22), 0.012, WHITE);
       s.bar(p(i + turn * 0.9, 0.17, RIM - 0.22), p(i + turn * 1.6, 0.13, RIM - 0.42), 0.012, WHITE);
@@ -215,7 +228,7 @@ function volleyball({ theme }: Venue, s: Pen, g: Pen): void {
   const L = COURTS.volleyball.length / 2;
   const W = COURTS.volleyball.width / 2;
   const ATTACK = 3;
-  s.rect(Y.surround, -L - 6, L + 6, -W - 4, W + 4, theme.courtSurround);
+  s.use(Mat.Rubber).rect(Y.surround, -L - 6, L + 6, -W - 4, W + 4, theme.courtSurround);
   s.rect(Y.floor, -L, L, -W, W, theme.courtFloor);
   s.rect(Y.paint, -ATTACK, ATTACK, -W, W, shade(theme.courtFloor, 0.84));
 
@@ -230,6 +243,7 @@ function volleyball({ theme }: Venue, s: Pen, g: Pen): void {
         s.rect(Y.line, u - LINE / 2, u + LINE / 2, v - 0.075, v + 0.075, WHITE);
       }
 
+  s.use(Mat.Metal);
   const TOP = 2.43;
   const BOTTOM = TOP - 1;
   const HALF = 4.75;
@@ -275,6 +289,7 @@ function volleyball({ theme }: Venue, s: Pen, g: Pen): void {
 
 /** Маса на съдиите и две редици столове за отборите до едната дълга страна. */
 function sideline(s: Pen, g: Pen, accent: string, v: number, benchFrom: number): void {
+  s.use(Mat.Plastic);
   s.box(0, 0.4, v, 5.4, 0.76, 0.5, DARK);
   s.box(0, 0.8, v + 0.05, 5.6, 0.05, 0.75, '#3a3c45');
   g.sheet([-2.6, 0.12, v - 0.27], [2.6, 0.12, v - 0.27], [2.6, 0.17, v - 0.27], [-2.6, 0.17, v - 0.27], accent);
@@ -292,8 +307,9 @@ function ring({ theme }: Venue, s: Pen): void {
   const H = 1;
   const R = COURTS.ring.length / 2;
   const EDGE = R + 0.85;
-  s.rect(Y.surround, -6, 6, -6, 6, theme.courtSurround);
+  s.use(Mat.Rubber).rect(Y.surround, -6, 6, -6, 6, theme.courtSurround);
 
+  s.use(Mat.Fabric);
   // Подиум: тъмна пола, лента в основния цвят по ръба, светло платно.
   s.box(0, H / 2, 0, 2 * EDGE, H - 0.04, 2 * EDGE, '#202229');
   for (const side of [-1, 1]) {
@@ -304,6 +320,7 @@ function ring({ theme }: Venue, s: Pen): void {
   s.rect(H + 0.02, -R - 0.12, R + 0.12, -R - 0.12, R + 0.12, '#b9bbbc');
   s.rect(H + 0.04, -0.9, 0.9, -0.9, 0.9, '#a9acaf');
 
+  s.use(Mat.Plastic);
   const ROPES = [
     [0.4, '#2f6fd8'],
     [0.7, '#eceae4'],
@@ -318,7 +335,9 @@ function ring({ theme }: Venue, s: Pen): void {
   ] as const;
   const POST = R + 0.38;
   for (const [cu, cv, color] of CORNERS) {
+    s.use(Mat.Metal);
     s.box(cu * POST, H + 0.74, cv * POST, 0.13, 1.48, 0.13, '#5b5f6a', Math.PI / 4);
+    s.use(Mat.Plastic);
     // Възглавница в цвета на ъгъла, обърната към средата на ринга.
     s.box(cu * (R - 0.02), H + 0.85, cv * (R - 0.02), 0.3, 1.12, 0.12, color, cu * cv > 0 ? Math.PI / 4 : -Math.PI / 4);
     for (const [y] of ROPES) s.bar([cu * R, H + y, cv * R], [cu * POST, H + y, cv * POST], 0.04, METAL);

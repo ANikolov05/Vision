@@ -52,6 +52,8 @@ const stands = venue.stands
   })
   .filter((s) => s.cats.length);
 
+const around = venue.exterior.surroundings;
+
 const plan = hallMarkup({ venue, event, t, lang });
 const theme = `--primary:${venue.theme.primary};--on-primary:${venue.theme.onPrimary}`;
 ---
@@ -128,6 +130,25 @@ const theme = `--primary:${venue.theme.primary};--on-primary:${venue.theme.onPri
   </div>
 
   <div class="sp-tools" data-part="tools" role="group" aria-label={t.viewTools}>
+    {/* Вижда се само докато 3D показва истинската околност: data-around от controller.ts. */}
+    {
+      around && (
+        <details class="sp-credit" data-testid="credit">
+          <summary>
+            © {around.credits.map((c) => c.short[lang]).join(', ')}.{' '}
+            {around.approximateHeights && <span>{t.heights}</span>}
+          </summary>
+          <ul>
+            {around.credits.map((c) => (
+              <li>
+                <a href={c.href} target="_blank" rel="noopener">{c.label[lang]}</a>
+                <a href={c.license} target="_blank" rel="license noopener">{t.licence}</a>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )
+    }
     <button type="button" data-part="map-toggle" data-testid="map-toggle" aria-pressed="false">{t.mapToggle}</button>
     <button type="button" data-part="list-toggle" data-testid="list-toggle" aria-pressed="false">{t.listToggle}</button>
     <span class="sp-nudge">

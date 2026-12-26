@@ -93,7 +93,56 @@
   },
   "exterior": {
     "cityLights": 2600,
-    "roadX": -96
+    "roadX": -96,
+    "surroundings": {
+      "turn": 42,
+      "near": {
+        "west": -800.4,
+        "north": 799.6,
+        "size": 1600,
+        "low": "/catalog/surroundings/arena-8888/near-low-bf4821e9da.webp",
+        "high": "/catalog/surroundings/arena-8888/near-high-f90c38792d.webp"
+      },
+      "far": {
+        "west": -3000.4,
+        "north": 2999.6,
+        "size": 6000,
+        "low": "/catalog/surroundings/arena-8888/far-low-abf5a1cd54.webp",
+        "high": "/catalog/surroundings/arena-8888/far-high-1d80625697.webp"
+      },
+      "light": {
+        "src": "/catalog/surroundings/arena-8888/light-cafb810b94.webp",
+        "half": 1450
+      },
+      "model": "/catalog/surroundings/arena-8888/model-1bb860507b.json",
+      "credits": [
+        {
+          "short": {
+            "bg": "ГИС-София",
+            "en": "GIS-Sofia"
+          },
+          "label": {
+            "bg": "Снимка: © „ГИС-София“ ЕООД / Столична община, Ортофотоплан 2024, CC BY 4.0 (преобразувана)",
+            "en": "Photo: © GIS-Sofia Ltd / Sofia Municipality, Orthophoto 2024, CC BY 4.0 (modified)"
+          },
+          "href": "https://urbandata.sofia.bg/dataset/ortophoto_sf_2024",
+          "license": "https://creativecommons.org/licenses/by/4.0/"
+        },
+        {
+          "short": {
+            "bg": "OpenStreetMap, Overture",
+            "en": "OpenStreetMap, Overture"
+          },
+          "label": {
+            "bg": "Сгради и пътища: © OpenStreetMap contributors, Overture Maps Foundation, ODbL 1.0",
+            "en": "Buildings and roads: © OpenStreetMap contributors, Overture Maps Foundation, ODbL 1.0"
+          },
+          "href": "https://www.openstreetmap.org/copyright",
+          "license": "https://opendatacommons.org/licenses/odbl/1-0/"
+        }
+      ],
+      "approximateHeights": true
+    }
   },
   "stands": [
     {
@@ -1419,7 +1468,7 @@
   },
   "approximate": true,
   "sourceNote": {
-    "bg": "Планът е свален от схема на залата. Височините, стъпката между местата и правостоящата зона са наши предположения. Залата не е потвърдила нищо от това.",
-    "en": "The plan was traced from a seating plan. The heights, the seat spacing and the standing zone are our assumptions. The venue has confirmed none of this."
+    "bg": "Планът е свален от схема на залата. Височините, стъпката между местата и правостоящата зона са наши предположения. Оста на залата следва истинската сграда, но в кой край е сцената не е известно: приели сме югозападния. Залата не е потвърдила нищо от това.",
+    "en": "The plan was traced from a seating plan. The heights, the seat spacing and the standing zone are our assumptions. The hall follows the axis of the real building, but which end holds the stage is not known: we assumed the south-west one. The venue has confirmed none of this."
   }
 }

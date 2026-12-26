@@ -1,20 +1,34 @@
-import { AdditiveBlending, Color, DoubleSide, Matrix3, ShaderMaterial, Vector2, Vector3, Vector4, type IUniform } from 'three';
+import {
+  AdditiveBlending, Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping,
+  ShaderMaterial, Texture, Vector2, Vector3, Vector4, type IUniform,
+} from 'three';
 import type { ShaderMaterialParameters } from 'three';
 import type { Mode, Venue } from '../../schema';
-import { COURTS } from '../../seatmap';
-import { BEAM_FRAG, BEAM_VERT, HAZE_FRAG, HAZE_VERT } from '../shaders/beam';
+import { BEAM_FRAG, BEAM_VERT, BEAMS, HAZE_FRAG, HAZE_VERT } from '../shaders/beam';
 import { CROWD_FRAG, CROWD_VERT } from '../shaders/crowd';
 import { LED_FRAG, LED_VERT } from '../shaders/led';
-import { GLOW_FRAG, GLOW_VERT, GROUND_FRAG, GROUND_VERT, SOLID_FRAG, SOLID_VERT } from '../shaders/lit';
+import { SCREENS, SPOTS } from '../shaders/lit';
 import { LABEL_FRAG, LABEL_VERT, PLATE_FRAG, PLATE_VERT } from '../shaders/plates';
 import { CAR_VERT, CITY_VERT, PHONE_VERT, POINT_FRAG } from '../shaders/points';
 import { SEAT_FRAG, SEAT_VERT } from '../shaders/seat';
+import { GLOW_FRAG, GLOW_VERT, GROUND_FRAG, GROUND_VERT, SOLID_FRAG, SOLID_VERT } from '../shaders/solid';
+import detailUrl from '../textures/detail.webp?url';
 import type { Disposer } from './disposer';
-import { boundsOf, clamp, stageSpace } from './math';
+import { beamAim, beamLength, beamSources, GRID_SPREAD, lampGrid, ledBand, linear, LIT_BEAMS, litArea, screenLights } from './Lights';
+import { boundsOf, stageSpace } from './math';
+import type { Look } from './Quality';
 
 const ADD: ShaderMaterialParameters = { blending: AdditiveBlending, depthWrite: false, transparent: true };
 
 const u = <T>(value: T): IUniform<T> => ({ value });
+const many = <T>(n: number, make: () => T): IUniform<T[]> => u(Array.from({ length: n }, make));
+
+/** Средно сиво: материалите са верни и докато детайлът още се сваля. */
+const blank = () => {
+  const t = new DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+};
 
 /** Общите стойности: всички материали сочат към едни и същи обекти, затова се сменят на едно място. */
 function createUniforms() {
@@ -29,19 +43,38 @@ function createUniforms() {
     uArms: u(0.3),
     uBounce: u(0.06),
     uNear: u(new Vector4(0, -1000, 0, 0)),
+    // Светлина, в линейно пространство: виж shaders/lit.ts
+    uSky: u(new Color()),
+    uFill: u(new Color()),
     uWash: u(new Color()),
-    uRim: u(new Color()),
+    uWashB: u(new Color()),
+    uAcross: u(new Vector3()),
+    uLight: u(new Vector3()),
+    uFront: u(new Color()),
+    uFrontAt: u(new Vector3()),
     uSpotA: u(new Color()),
     uSpotB: u(new Color()),
-    uSpot: u([new Vector2(), new Vector2(), new Vector2(), new Vector2()]),
-    uLight: u(new Vector3()),
+    uSpotO: many(SPOTS, () => new Vector3()),
+    uSpotD: many(SPOTS, () => new Vector3(0, -1, 0)),
+    uAim: many(BEAMS, () => new Vector3(0, -1, 0)),
+    uScr: many(SCREENS, () => new Vector4()),
+    uScrN: many(SCREENS, () => new Vector4()),
+    uLedC: u(new Color()),
     uKey: u(new Vector3()),
-    uCourt: u(new Vector4()),
+    uArea: u(new Vector4()),
+    uRig: u(new Vector4()),
+    uRigCell: u(new Vector4(1, 1, 1, 1)),
+    uRigC: u(new Color()),
+    uFog: u(new Vector4()),
+    uFogAt: u(new Vector3()),
+    uFloor: u(new Vector4(0, 0, 1, 0)),
+    uBand: u(new Vector4()),
+    uBandC: u(new Color()),
+    uDetail: u<Texture>(blank()),
     uGround: u(new Vector4()),
     uLed: u(new Color()),
     uLedB: u(new Color()),
     uBeam: u(1),
-    uTurn: u(new Matrix3()),
     uHazeAt: u(new Vector3()),
     uHazeSize: u(new Vector2()),
     uHazeC: u(new Color()),
@@ -49,38 +82,77 @@ function createUniforms() {
 }
 export type Uniforms = ReturnType<typeof createUniforms>;
 
+/** Стойностите на препроцесора за ниво. HDR значи, че кривата се прилага после, в core/Post.ts. */
+export const definesOf = (look: Look): Record<string, number> => ({ TIER: look.tier, ...(look.hdr ? { HDR: 1 } : {}) });
+
 /**
  * Материалите се създават веднъж за целия живот на енджина: при смяна на събитие шейдърите
- * не се компилират наново.
+ * не се компилират наново. При смяна на нивото се сменят само #define стойностите им (`setLook`).
  */
 export class Materials {
   readonly uniforms: Uniforms = createUniforms();
   private all: ShaderMaterial[] = [];
-  readonly solid = this.make(SOLID_VERT, SOLID_FRAG);
-  readonly gear = this.make(SOLID_VERT, SOLID_FRAG, { defines: { GEAR: 1 } });
-  readonly glow = this.make(GLOW_VERT, GLOW_FRAG, { side: DoubleSide });
-  readonly seat = this.make(SEAT_VERT, SEAT_FRAG);
-  readonly spot = this.make(SEAT_VERT, SEAT_FRAG, { defines: { MARK: 1 } });
-  readonly crowd = this.make(CROWD_VERT, CROWD_FRAG);
-  readonly crowdFar = this.make(CROWD_VERT, CROWD_FRAG, { defines: { FAR: 1 } });
-  readonly crowdNear = this.make(CROWD_VERT, CROWD_FRAG, { defines: { NEAR: 1 } });
-  readonly ground = this.make(GROUND_VERT, GROUND_FRAG);
-  readonly phones = this.make(PHONE_VERT, POINT_FRAG, ADD);
-  readonly city = this.make(CITY_VERT, POINT_FRAG, ADD);
-  readonly cars = this.make(CAR_VERT, POINT_FRAG, ADD);
-  readonly beam = this.make(BEAM_VERT, BEAM_FRAG, { ...ADD, side: DoubleSide });
-  readonly haze = this.make(HAZE_VERT, HAZE_FRAG, ADD);
-  /** Образци: екраните и надписите са с тяхната програма, но със собствени стойности. */
-  readonly led = this.make(LED_VERT, LED_FRAG, { side: DoubleSide });
-  readonly labels = this.make(LABEL_VERT, LABEL_FRAG, { transparent: true, depthTest: false, depthWrite: false });
-  readonly plate = this.make(PLATE_VERT, PLATE_FRAG, { transparent: true, depthWrite: false, side: DoubleSide });
+  private variants = new Set<WeakRef<ShaderMaterial>>();
+  look: Look;
 
+  readonly solid: ShaderMaterial;
+  readonly gear: ShaderMaterial;
+  readonly glow: ShaderMaterial;
+  readonly seat: ShaderMaterial;
+  readonly spot: ShaderMaterial;
+  readonly crowd: ShaderMaterial;
+  readonly crowdFar: ShaderMaterial;
+  readonly crowdNear: ShaderMaterial;
+  readonly ground: ShaderMaterial;
+  readonly phones: ShaderMaterial;
+  readonly city: ShaderMaterial;
+  readonly cars: ShaderMaterial;
+  readonly beam: ShaderMaterial;
+  readonly haze: ShaderMaterial;
+  /** Образци: екраните и надписите са с тяхната програма, но със собствени стойности. */
+  readonly led: ShaderMaterial;
+  readonly labels: ShaderMaterial;
+  readonly plate: ShaderMaterial;
+
+  private venue: Venue | null = null;
   private washA = new Color();
   private washB = new Color();
-  private sweep = { x: 0, z: 0, along: 0, across: 0, out: [1, 0], right: [0, -1] };
+  private washC = new Color();
+  /** Околната светлина отгоре и отдолу за зрител в залата. */
+  private sky = new Color();
+  private fill = new Color();
+  private fog = { color: new Color(), density: 0 };
+  private detail: 'none' | 'loading' | 'ready' = 'none';
+  private disposed = false;
+
+  constructor(
+    look: Look,
+    /** Детайлът е пристигнал и кадърът трябва да се нарисува пак. */
+    private readonly onReady: () => void,
+  ) {
+    this.look = look;
+    this.solid = this.make(SOLID_VERT, SOLID_FRAG);
+    this.gear = this.make(SOLID_VERT, SOLID_FRAG, { defines: { GEAR: 1 } });
+    this.glow = this.make(GLOW_VERT, GLOW_FRAG, { side: DoubleSide });
+    this.seat = this.make(SEAT_VERT, SEAT_FRAG);
+    this.spot = this.make(SEAT_VERT, SEAT_FRAG, { defines: { MARK: 1 } });
+    this.crowd = this.make(CROWD_VERT, CROWD_FRAG);
+    this.crowdFar = this.make(CROWD_VERT, CROWD_FRAG, { defines: { FAR: 1 } });
+    this.crowdNear = this.make(CROWD_VERT, CROWD_FRAG, { defines: { NEAR: 1 } });
+    this.ground = this.make(GROUND_VERT, GROUND_FRAG);
+    this.phones = this.make(PHONE_VERT, POINT_FRAG, ADD);
+    this.city = this.make(CITY_VERT, POINT_FRAG, ADD);
+    this.cars = this.make(CAR_VERT, POINT_FRAG, ADD);
+    this.beam = this.make(BEAM_VERT, BEAM_FRAG, { ...ADD, side: DoubleSide });
+    this.haze = this.make(HAZE_VERT, HAZE_FRAG, ADD);
+    this.led = this.make(LED_VERT, LED_FRAG, { side: DoubleSide });
+    this.labels = this.make(LABEL_VERT, LABEL_FRAG, { transparent: true, depthTest: false, depthWrite: false });
+    this.plate = this.make(PLATE_VERT, PLATE_FRAG, { transparent: true, depthWrite: false, side: DoubleSide });
+  }
 
   private make(vertexShader: string, fragmentShader: string, extra: ShaderMaterialParameters = {}): ShaderMaterial {
     const m = new ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, ...extra });
+    m.defines = { ...m.defines, ...definesOf(this.look) };
     this.all.push(m);
     return m;
   }
@@ -91,12 +163,70 @@ export class Materials {
 
   /** Копие на образец със собствени стойности освен общите. Освобождава се от `owner`. */
   variant(of: ShaderMaterial, own: Record<string, IUniform>, owner: Disposer): ShaderMaterial {
-    const { vertexShader, fragmentShader, side, transparent, depthTest, depthWrite } = of;
-    return owner.add(
-      new ShaderMaterial({
-        uniforms: { ...this.uniforms, ...own }, vertexShader, fragmentShader, side, transparent, depthTest, depthWrite,
-      }),
-    );
+    const { vertexShader, fragmentShader, side, transparent, depthTest, depthWrite, blending, defines } = of;
+    const m = new ShaderMaterial({
+      uniforms: { ...this.uniforms, ...own }, vertexShader, fragmentShader, side, transparent, depthTest, depthWrite, blending,
+      defines: { ...defines },
+    });
+    this.variants.add(new WeakRef(m));
+    return owner.add(m);
+  }
+
+  /**
+   * Същите материали за друго ниво, само за предварителна компилация: three намира готовите
+   * програми, когато после `setLook` смени истинските. Викащият ги освобождава след това.
+   */
+  preview(look: Look): ShaderMaterial[] {
+    return this.all.map((m) => {
+      const { vertexShader, fragmentShader, side, transparent, depthTest, depthWrite, blending } = m;
+      return new ShaderMaterial({
+        uniforms: this.uniforms, vertexShader, fragmentShader, side, transparent, depthTest, depthWrite, blending,
+        defines: retune(m.defines, look),
+      });
+    });
+  }
+
+  setLook(look: Look): void {
+    this.look = look;
+    const list = [...this.all];
+    for (const ref of this.variants) {
+      const m = ref.deref();
+      if (m) list.push(m);
+      else this.variants.delete(ref);
+    }
+    for (const m of list) {
+      m.defines = retune(m.defines, look);
+      m.needsUpdate = true;
+    }
+    this.fetchDetail();
+  }
+
+  /** Сваля и декодира детайла извън главната нишка. Без видеокарта не се ползва. */
+  fetchDetail(): void {
+    if (this.look.tier < 1 || this.detail !== 'none') return;
+    this.detail = 'loading';
+    void (async () => {
+      try {
+        const answer = await fetch(detailUrl);
+        if (!answer.ok) throw new Error(`${answer.status}`);
+        const image = await createImageBitmap(await answer.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+        if (this.disposed) return image.close();
+        const t = new Texture(image);
+        t.flipY = false;
+        t.wrapS = t.wrapT = RepeatWrapping;
+        t.minFilter = LinearMipmapLinearFilter;
+        t.magFilter = LinearFilter;
+        t.anisotropy = 4;
+        t.needsUpdate = true;
+        this.uniforms.uDetail.value.dispose();
+        this.uniforms.uDetail.value = t;
+        this.detail = 'ready';
+        this.onReady();
+      } catch {
+        // Без детайла залата е пълна, само по-гладка. Следваща смяна на нивото пробва пак.
+        this.detail = 'none';
+      }
+    })();
   }
 
   /** Поставя светлините според залата и режима. */
@@ -105,53 +235,84 @@ export class Materials {
     const { stage, theme, floor } = venue;
     const { out, right, at } = stageSpace(venue);
     const sport = mode !== 'concert';
+    this.venue = venue;
     U.uSport.value = sport ? 1 : 0;
     U.uArms.value = sport ? 0.05 : 0.3;
     U.uBounce.value = sport ? 0.012 : 0.06;
 
-    this.washA.set(theme.washA);
-    this.washB.set(theme.washB);
-    U.uSpotA.value.set(theme.spotA);
-    U.uSpotB.value.set(theme.spotB);
-    U.uLed.value.set(theme.led);
-    U.uLedB.value.set(theme.washB);
+    U.uLed.value.copy(linear(theme.led));
+    U.uLedB.value.copy(linear(theme.washB));
     U.uHazeC.value.set(theme.washA);
-    if (sport) U.uRim.value.setRGB(0.13, 0.135, 0.15);
-    else U.uRim.value.copy(this.washA).lerp(this.washB, 0.25).multiplyScalar(0.62);
+    U.uKey.value.set(-0.5 * out[0] - 0.3 * right[0], 0.62, -0.5 * out[1] - 0.3 * right[1]).normalize();
+    const alongX = venue.courtAxis === 'x';
+    U.uFloor.value.set(floor.center[0], floor.center[1], alongX ? 1 : 0, alongX ? 0 : 1);
 
-    if (sport) U.uLight.value.set(floor.center[0], 9, floor.center[1]);
-    else U.uLight.value.set(...at(0, stage.focusHeight + 1, -stage.depth / 2 - 1.7));
-    U.uKey.value.set(-0.5 * out[0] - 0.3 * right[0], 0.4, -0.5 * out[1] - 0.3 * right[1]).normalize();
-    if (sport) {
-      const c = COURTS[mode];
-      const [hx, hz] = venue.courtAxis === 'x' ? [c.length, c.width] : [c.width, c.length];
-      U.uCourt.value.set(floor.center[0], floor.center[1], hx / 2 + 1, hz / 2 + 1);
+    const band = ledBand(venue);
+    U.uBand.value.set(...band.half, band.height, 0);
+    U.uBandC.value.copy(linear(theme.led, 4));
+    if (sport) this.lightGame(venue, mode);
+    else {
+      // Истинските прожектори не са чист цвят: с малко бяло кожата и дрехите още се различават.
+      this.washA.copy(linear(theme.washA)).lerp(WHITE, 0.07);
+      this.washB.copy(linear(theme.washB)).lerp(WHITE, 0.07);
+      this.washC.copy(linear(theme.spotB)).lerp(WHITE, 0.07);
+      U.uSpotA.value.copy(linear(theme.spotA)).lerp(WHITE, 0.12).multiplyScalar(5);
+      U.uSpotB.value.copy(linear(theme.spotB)).lerp(WHITE, 0.12).multiplyScalar(5);
+      U.uFront.value.setRGB(1, 0.86, 0.7).multiplyScalar(1.5);
+      U.uFrontAt.value.set(...at(0, stage.trussHeight + 1, 9));
+      U.uLight.value.set(...at(0, stage.trussHeight * 0.72, -stage.depth * 0.45));
+      U.uAcross.value.set(right[0], 0, right[1]).divideScalar(stage.width * 0.75);
+      // Мотивът е главно с цвета на екрана, с бели и втори цвят на места.
+      U.uLedC.value.copy(U.uLed.value).multiplyScalar(0.62).add(new Color(0.16, 0.13, 0.11)).add(linear(theme.washB, 0.12));
+      const [cx, , cz] = at(0, 0, -stage.depth / 2);
+      const [hx, hz] = out[0] ? [stage.depth, stage.width] : [stage.width, stage.depth];
+      U.uArea.value.set(cx, cz, hx / 2, hz / 2);
+      screenLights(venue).forEach((s, i) => {
+        U.uScr.value[i]!.copy(s.at);
+        U.uScrN.value[i]!.copy(s.face);
+      });
+      const sources = beamSources(venue);
+      LIT_BEAMS.forEach((b, k) => U.uSpotO.value[k]!.set(...sources[b]!.at));
+      this.fog.density = 0.011;
+      U.uFogAt.value.set(...at(0, stage.focusHeight, 0));
     }
 
-    const alongX = out[0] !== 0;
-    const along = alongX ? floor.width : floor.depth;
-    const across = alongX ? floor.depth : floor.width;
-    this.sweep = {
-      x: floor.center[0] + out[0] * along * 0.154,
-      z: floor.center[1] + out[1] * along * 0.154,
-      along: along * 0.256,
-      across: across * 0.5,
-      out: [...out],
-      right: [...right],
-    };
-
-    U.uTurn.value.set(out[0], 0, -out[1], 0, 1, 0, out[1], 0, out[0]);
     U.uHazeAt.value.set(...at(0, 8, -stage.depth * 0.286));
     U.uHazeSize.value.set((58 * stage.width) / 23.7, 40);
-
+    U.uBeam.value = beamLength(venue);
     const b = boundsOf(venue.shell.outer);
-    // Лъчите свършват преди отсрещната стена и в малка зала.
-    const [fx, , fz] = at(0, 0, 0);
-    const reach = out[0] ? (out[0] > 0 ? b.x1 - fx : fx - b.x0) : out[1] > 0 ? b.z1 - fz : fz - b.z0;
-    U.uBeam.value = clamp(reach / 71.5, 0.3, 1.2);
     const r = Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2;
     U.uGround.value.set(b.cx, b.cz, r * 0.92, venue.exterior.roadX ?? 1e6);
     this.tick(0);
+  }
+
+  private lightGame(venue: Venue, mode: Exclude<Mode, 'concert'>): void {
+    const U = this.uniforms;
+    const { theme, floor } = venue;
+    const ring = mode === 'ring';
+    const grid = lampGrid(venue, mode);
+    U.uArea.value.set(floor.center[0], floor.center[1], ...litArea(venue, mode));
+    U.uRig.value.set(grid.center[0], grid.center[1], grid.height, GRID_SPREAD);
+    U.uRigCell.value.set(...grid.cell, ...grid.lamp);
+    U.uRigC.value.setRGB(1, 0.97, 0.92).multiplyScalar(grid.power(ring ? 1.5 : 1.15));
+    // Около ринга залата е по-тъмна, за да изпъква.
+    this.sky.setRGB(0.92, 0.96, 1.06).multiplyScalar(ring ? 0.085 : 0.19);
+    this.fill.copy(linear(ring ? '#b9bbbc' : theme.courtFloor)).multiplyScalar(ring ? 0.08 : 0.2);
+    this.fog.density = ring ? 0.004 : 0.0022;
+    this.fog.color.setRGB(0.03, 0.032, 0.037);
+    U.uFogAt.value.set(floor.center[0], grid.height * 0.6, floor.center[1]);
+  }
+
+  /**
+   * Въздухът и околната светлина според камерата. Димът важи само вътре и по време на събитието;
+   * над покрива (`above` 1) тъмното е по-светло, за да се вижда залата отвисоко.
+   */
+  view(inside: boolean, house: number, above: number): void {
+    const { color, density } = this.fog;
+    const U = this.uniforms;
+    U.uFog.value.set(color.r, color.g, color.b, inside ? density * (1 - house) : 0);
+    U.uSky.value.copy(this.sky).multiplyScalar(1 + above * 2.2);
+    U.uFill.value.copy(this.fill).multiplyScalar(1 + above * 1.5);
   }
 
   /** Бавните движения на светлините за дадения момент. */
@@ -159,16 +320,35 @@ export class Materials {
     const U = this.uniforms;
     U.uT.value += dt;
     const t = U.uT.value;
-    if (U.uSport.value) return;
-    U.uWash.value.copy(this.washA).lerp(this.washB, 0.5 + 0.5 * Math.sin(t * 0.35));
-    const s = this.sweep;
-    U.uSpot.value.forEach((v, k) => {
-      const a = s.along * Math.sin(t * 0.31 + k * 2.1);
-      const b = -s.across * Math.sin(t * 0.23 + k * 1.7);
-      v.set(s.x + s.out[0]! * a + s.right[0]! * b, s.z + s.out[1]! * a + s.right[1]! * b);
-    });
+    if (U.uSport.value || !this.venue) return;
+    // Двете половини на сцената светят в различен цвят и бавно го сменят.
+    const k = 0.5 + 0.5 * Math.sin(t * 0.35 - 1);
+    U.uWash.value.copy(this.washA).lerp(this.washB, k * 0.7).multiplyScalar(2.4);
+    U.uWashB.value.copy(this.washC).lerp(this.washB, k).multiplyScalar(2.4);
+    const mean = this.fog.color.copy(U.uWash.value).add(U.uWashB.value).multiplyScalar(0.5);
+    this.sky.setRGB(0.03, 0.031, 0.042).add(TMP.copy(this.washC).multiplyScalar(0.035));
+    this.fill.setRGB(0.02, 0.019, 0.024).add(TMP.copy(mean).multiplyScalar(0.035)).add(TMP.copy(U.uLedC.value).multiplyScalar(0.03));
+    mean.multiplyScalar(0.05).add(TMP.setRGB(0.012, 0.012, 0.018));
+    for (let i = 0; i < BEAMS; i++) beamAim(this.venue, i, t, U.uAim.value[i]!);
+    LIT_BEAMS.forEach((b, i) => U.uSpotD.value[i]!.copy(U.uAim.value[b]!));
   }
-  dispose(): void {
+
+  /** Маха копията в GPU; при следващия кадър three ги прави наново. */
+  release(): void {
     for (const m of this.all) m.dispose();
+    this.uniforms.uDetail.value.dispose();
   }
+
+  dispose(): void {
+    this.disposed = true;
+    this.release();
+  }
+}
+
+const WHITE = new Color(1, 1, 1);
+const TMP = new Color();
+
+function retune(defines: Record<string, unknown> | undefined, look: Look): Record<string, unknown> {
+  const { TIER: _tier, HDR: _hdr, ...own } = defines ?? {};
+  return { ...own, ...definesOf(look) };
 }

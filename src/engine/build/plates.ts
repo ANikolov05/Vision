@@ -7,6 +7,7 @@ import { dist, mix, type SeatSector } from '../../seatmap';
 import type { Disposer } from '../core/disposer';
 import type { Materials } from '../core/Materials';
 import { labelScale, spanAt } from '../core/math';
+import { OVERLAY } from '../core/Post';
 import { LABEL_SIZE } from '../shaders/plates';
 import type { SceneState } from '../types';
 
@@ -92,6 +93,7 @@ export class Plates {
     labels.renderOrder = 21;
     for (const m of [plates, labels]) {
       m.frustumCulled = false;
+      m.layers.set(OVERLAY);
       group.add(m);
       this.meshes.push(m);
     }
