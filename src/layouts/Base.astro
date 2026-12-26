@@ -1,0 +1,59 @@
+---
+import '@/styles/global.css';
+import textBg from '@fontsource-variable/sofia-sans/files/sofia-sans-cyrillic-wght-normal.woff2?url';
+import textEn from '@fontsource-variable/sofia-sans/files/sofia-sans-latin-wght-normal.woff2?url';
+import displayBg from '@fontsource-variable/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-cyrillic-wght-normal.woff2?url';
+import displayEn from '@fontsource-variable/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-wght-normal.woff2?url';
+import { site } from '@/config/site';
+import { LANGS, localePath, type Lang } from '@/i18n';
+
+interface Props {
+  lang: Lang;
+  title: string;
+  description?: string;
+  /** Път без езиков префикс, напр. `/demo/arena-8888`. От него се правят canonical и hreflang. */
+  path: string;
+  noindex?: boolean;
+  /** Клас върху <body>, напр. за страници без превъртане. */
+  bodyClass?: string;
+  themeColor?: string;
+}
+
+const { lang, title, description, path, noindex = false, bodyClass, themeColor = '#0c0a0f' } = Astro.props;
+const [textFont, displayFont] = lang === 'bg' ? [textBg, displayBg] : [textEn, displayEn];
+const abs = (l: Lang) => new URL(localePath(l, path), Astro.site).href;
+const brand = lang === 'bg' ? site.name : site.nameEn;
+const fullTitle = title.includes(brand) ? title : `${title} | ${brand}`;
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{fullTitle}</title>
+    {description && <meta name="description" content={description} />}
+    <meta name="theme-color" content={themeColor} />
+    {
+      noindex ? (
+        <meta name="robots" content="noindex, nofollow" />
+      ) : (
+        <>
+          <link rel="canonical" href={abs(lang)} />
+          {LANGS.map((l) => <link rel="alternate" hreflang={l} href={abs(l)} />)}
+          <link rel="alternate" hreflang="x-default" href={abs('bg')} />
+        </>
+      )
+    }
+    <meta property="og:title" content={fullTitle} />
+    {description && <meta property="og:description" content={description} />}
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href={textFont} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={displayFont} as="font" type="font/woff2" crossorigin />
+    <slot name="head" />
+  </head>
+  <body class={bodyClass}>
+    <slot />
+  </body>
+</html>

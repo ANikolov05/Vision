@@ -1,0 +1,87 @@
+---
+import Base from '@/layouts/Base.astro';
+import SeatPicker from '@/ui/SeatPicker.astro';
+import '@/styles/site.css';
+import type { Lang } from '@/i18n';
+import { siteText } from '@/i18n/site';
+import ContactForm from './ContactForm.astro';
+import MeasuredPlan from './MeasuredPlan.astro';
+import SeatRise from './SeatRise.astro';
+import SiteFooter from './SiteFooter.astro';
+import SiteHeader from './SiteHeader.astro';
+import type { Showcase } from './showcase';
+
+interface Props {
+  lang: Lang;
+  item: Showcase;
+}
+const { lang, item } = Astro.props;
+const { venue, plans } = item;
+const plan = plans[0]!;
+const t = siteText[lang].venue;
+const name = venue.name[lang];
+
+// Само секторите от показаната подредба: седящият и правостоящият терен не съществуват заедно.
+const total = plan.sectors.length;
+const approximate = plan.sectors.filter((s) => s.sector.def.approximate).length;
+const toConfirm = [
+  ...(venue.approximate || approximate
+    ? [approximate && approximate < total ? t.approximateList(approximate, total) : t.allApproximate(total)]
+    : []),
+  ...t.confirmItems,
+];
+---
+
+<Base lang={lang} title={t.title(name)} description={t.description(name)} path={`/za/${venue.id}`} noindex>
+  <div class="venue-page" style={`--primary:${venue.theme.primary};--on-primary:${venue.theme.onPrimary}`}>
+    <SiteHeader lang={lang} path={`/za/${venue.id}`} />
+    <main id="main" tabindex="-1">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-text">
+          <h1 id="hero-title">{t.h1(name)}</h1>
+          <p>{venue.fictional ? t.fictional(name) : t.notice(name)}</p>
+          <div class="hero-actions"><a class="btn" href="#contact">{t.cta}</a></div>
+        </div>
+        <div class="hero-picker" role="group" aria-label={siteText[lang].hero.pickerLabel}>
+          <SeatPicker variant="venue" venueId={venue.id} eventId={plan.event.id} lang={lang} />
+        </div>
+      </section>
+
+      <SeatRise />
+
+      <div class="house">
+        <section class="wrap block" aria-labelledby="gains-title">
+          <div class="intro">
+            <h2 id="gains-title">{t.gainsTitle}</h2>
+            <p class="lead">{t.lead}</p>
+          </div>
+          <dl class="points points-row points-four">
+            {t.gains.map(([term, text]) => <div><dt>{term}</dt><dd>{text}</dd></div>)}
+          </dl>
+        </section>
+
+        <section class="wrap block needs" aria-labelledby="confirm-title">
+          <div>
+            <h2 id="confirm-title">{t.confirmTitle}</h2>
+            <p class="lead">{venue.fictional ? t.confirmFictional : t.confirmLead}</p>
+            <ul class="confirm">{toConfirm.map((x) => <li>{x}</li>)}</ul>
+            {/* При приблизителна зала бележката стои под чертежа. */}
+            {!venue.approximate && venue.sourceNote && <p class="note">{venue.sourceNote[lang]}</p>}
+          </div>
+          <MeasuredPlan plan={plan} lang={lang} />
+        </section>
+
+        <section class="contact" id="contact" aria-labelledby="contact-title">
+          <div class="wrap contact-grid">
+            <div>
+              <h2 id="contact-title">{siteText[lang].contact.title}</h2>
+              <p class="lead">{siteText[lang].contact.lead}</p>
+            </div>
+            <div><ContactForm lang={lang} hall={name} message={t.message(name)} /></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <SiteFooter lang={lang} bare />
+  </div>
+</Base>

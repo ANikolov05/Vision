@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="bg"><head><meta charset="utf-8">
+<title>Арена 8888 в 3D</title>
+<meta name="claude:search" content="Интерактивен 3D избор на място в Арена 8888 София. Избираш сектор от залата, после ред и място, и виждаш сцената точно оттам. Тъмна концертна сцена с публика, лъчи и LED екран. 3D seat map, concert ticket seat preview, view from my seat.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;600;700&family=Sofia+Sans+Extra+Condensed:wght@700;800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0c0a0f;--panel:#17141b;--line:#38323f;--ink:#fff;--soft:#c3bccb;--red:#d9122e;--big:"Sofia Sans Extra Condensed","Arial Narrow",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.4 "Sofia Sans",system-ui,sans-serif}
+button,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+header{position:fixed;left:16px;top:12px;right:16px;pointer-events:none;text-shadow:0 1px 8px #000}
+h1{font:800 34px/1 var(--big);margin:0}
+header p{margin:2px 0 0;font-size:14px;color:var(--soft)}
+#tip{position:fixed;left:0;top:0;pointer-events:none;background:#fff;color:#141118;border-radius:8px;padding:6px 10px;font-size:14px;line-height:1.25;white-space:nowrap;box-shadow:0 6px 24px #0009}
+#tip b{font:800 20px/1 var(--big);display:block}
+#panel{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-radius:18px 18px 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px))}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+h2{font:800 30px/1 var(--big);margin:0}
+.top strong{font:800 30px/1 var(--big);white-space:nowrap}
+#panel p{margin:4px 0 10px;color:var(--soft);font-size:15px}
+.cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.cats button{display:flex;align-items:center;gap:7px;min-height:44px;padding:4px 9px;border:1px solid var(--line);border-radius:10px;background:none;text-align:left;font-size:13px;line-height:1.1;cursor:pointer}
+.cats i{flex:none;width:12px;height:12px;border-radius:3px}
+.cats b{display:block;font:800 20px/1 var(--big)}
+.cats button[aria-pressed=true]{background:#fff;color:#141118;border-color:#fff}
+.row{display:flex;gap:8px;align-items:center}
+.btn,select{min-height:46px;border-radius:10px;border:1px solid var(--line);background:#221e28;padding:0 14px;font-size:16px;font-weight:600;cursor:pointer}
+select{width:100%}
+.main{background:var(--red);border-color:var(--red);flex:1}
+.btn:hover{filter:brightness(1.15)}
+.step{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.step button{width:44px;height:44px;border:0;background:#221e28;font-size:22px;cursor:pointer}
+.step output{min-width:30px;text-align:center;font-weight:700}
+.key{display:flex;gap:14px;font-size:14px;color:var(--soft);margin-bottom:10px}
+.key i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 12px}
+.facts div{font-size:13px;color:var(--soft);line-height:1.2}
+.facts b{display:block;font:800 24px/1.05 var(--big);color:#fff}
+#msg{position:fixed;left:50%;top:84px;transform:translateX(-50%);background:#fff;color:#141118;padding:9px 14px;border-radius:10px;font-weight:600;font-size:15px;width:max-content;max-width:88vw}
+#load{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:var(--bg)}
+@media(min-width:760px){
+ #panel{left:auto;right:20px;bottom:20px;width:352px;border-radius:18px;padding:18px}
+ header{left:24px;top:20px}h1{font-size:46px}
+ .cats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="gl" aria-label="3D модел на Арена 8888. Секторите могат да се избират и от списъка долу."></canvas>
+<header><h1>Арена 8888, София</h1><p>Неофициално демо с примерни цени и заетост</p></header>
+<div id="tip" hidden></div><div id="msg" role="status" hidden></div>
+<section id="panel" aria-live="polite">
+ <div id="s0">
+  <div class="top"><h2>Избери сектор</h2></div>
+  <p>Докосни сектор в залата. Завърти с плъзгане.</p>
+  <div class="cats" id="cats"></div>
+  <select id="pick" aria-label="Сектор от списък"></select>
+ </div>
+ <div id="s1" hidden>
+  <div class="top"><h2 id="t1"></h2><strong id="p1"></strong></div>
+  <p id="d1"></p>
+  <div class="key"><span><i id="k1"></i>Свободно</span><span><i style="background:#57515f"></i>Заето</span></div>
+  <div class="row"><button class="btn" id="b1">Назад</button>
+   <div class="step"><button id="less" aria-label="По-малко билети">−</button><output id="n">2</output><button id="more" aria-label="Повече билети">+</button></div>
+   <button class="btn main" id="best">Предложи</button></div>
+ </div>
+ <div id="s2" hidden>
+  <div class="top"><h2 id="t2"></h2><strong id="p2"></strong></div>
+  <p id="d2"></p>
+  <div class="facts" id="facts"></div>
+  <div class="row"><button class="btn" id="b2">Друго място</button><button class="btn main" id="take">Избери местата</button></div>
+ </div>
+ <div id="s3" hidden>
+  <div class="top"><h2>Твоят избор</h2><strong id="p3"></strong></div>
+  <p id="d3"></p>
+  <p>Това е демо: нищо не е купено или запазено.</p>
+  <div class="row"><button class="btn" id="b3">Към гледката</button><button class="btn main" id="again">Избери отначало</button></div>
+ </div>
+</section>
+<div id="load"><div><h2>Подреждам местата…</h2><p id="lt">Зареждане на 3D залата</p></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// Категории: примерни цени в евро
+const CAT=[['Терен отпред',140,'#ff4055'],['Ниво 1 и терен',95,'#ff9838'],['Срещу сцената',75,'#ffd84a'],['Ниво 2',65,'#2fd0b0'],['Ниво 2, сектор B',50,'#4f94ff'],['Ниво 3',35,'#c08cff']];
+// Координати от схемата на залата: 8 единици = 1 метър, център (831,566)
+const P=(x,y)=>[(x-831)/8,(y-566)/8],S=[];
+const add=(id,cat,p,h0,rise,rows,closed,notch)=>S.push({id,cat,p,h0,rise,rows,closed:!!closed,notch:notch||0,i:S.length});
+const X1=[[621,651],[656,737],[742,823],[828,909],[915,995],[1000,1029]],X3=[[577,650],...X1.slice(1,5),[1000,1080]];
+for(const [L,s] of [['A',1],['C',-1]])for(let k=0;k<6;k++){
+  const n=L=='A'?k+1:6-k,y=d=>566+s*d,shut=k==0,q=(a,b,c,d,f,r)=>{const v=[P(a,y(f)),P(b,y(f)),P(c,y(r)),P(d,y(r))];return s>0?v:[v[1],v[0],v[3],v[2]]};
+  add(`${L}.1.${n}`,1,q(...X1[k],X1[k][1],X1[k][0],145,200),.5,.38,8,shut);
+  const o=k==0?[622,650,650,582]:k==5?[1000,1031,1080,1000]:[X1[k][0],X1[k][1],X1[k][1],X1[k][0]];
+  add(`${L}.2.${n}`,3,q(...o,207,281),4.6,.46,11,shut,k%5?4:0);
+  add(`${L}.3.${n}`,5,q(X3[k][0],X3[k][1],X3[k][1],X3[k][0],290,337),12,.56,7,shut);
+}
+for(const [L,m] of [['B',1],['D',-1]]){
+  const q=(...a)=>{const v=a.map(([x,y])=>P(m>0?x:1662-x,y));return m>0?v:[v[1],v[0],v[3],v[2]]},no=m<0,N=(a,b)=>`${L}.${m>0?a:b}`;
+  if(!no)[[656,624],[622,567],[565,510],[508,476]].forEach(([a,b],i)=>add('B.1.'+(i+1),2,q([1028,b],[1028,a],[1122,a],[1122,b]),.5,.38,13));
+  add(N('2.8','2.5'),4,q([1035,377],[1086,428],[1154,370],[1084,300]),4.6,.46,13,no,3);
+  add(N('2.7','2.6'),4,q([1088,430],[1137,476],[1226,438],[1157,373]),4.6,.46,13,no);
+  add(N('2.4','2.1'),4,q([1140,482],[1140,501],[1231,501],[1231,446]),4.6,.46,13,no);
+  add(N('2.3','2.2'),4,q([1140,506],[1140,563],[1231,563],[1231,506]),4.6,.46,13,no,3);
+  add(N('2.2','2.3'),4,q([1140,569],[1140,626],[1231,626],[1231,569]),4.6,.46,13,no,3);
+  add(N('2.1','2.4'),4,q([1140,631],[1140,650],[1231,686],[1231,631]),4.6,.46,13,no);
+  add(N('2.6','2.7'),4,q([1137,656],[1088,702],[1157,759],[1226,694]),4.6,.46,13,no);
+  add(N('2.5','2.8'),4,q([1086,704],[1035,755],[1084,832],[1154,762]),4.6,.46,13,no,3);
+}
+const fl=(id,c,x0,x1,z0,z1,r)=>add(id,c,[[x0,z0],[x0,z1],[x1,z1],[x1,z0]],0,0,r);
+for(const [L,c,x0,x1,r] of [['D',0,-16.9,-3.1,15],['E',1,-1.9,11.9,15]]){fl(L+'.0.3',c,x0,x1,-13.2,-7.5,r);fl(L+'.0.2',c,x0,x1,-5.4,5.4,r);fl(L+'.0.1',c,x0,x1,7.5,13.2,r)}
+fl('F.0.2',2,13,21.8,-13.2,-6,9);fl('F.0.1',2,13,21.8,6,13.2,9);
+const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+let seed=8888;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+// Места
+const seats=[];
+for(const s of S){
+  const [a,b,c,d]=s.p,F=mix(a,b,.5),B=mix(c,d,.5),w=len(a,b);
+  let nx=(b[1]-a[1])/w,nz=-(b[0]-a[0])/w;if((F[0]-B[0])*nx+(F[1]-B[1])*nz<0){nx=-nx;nz=-nz}
+  s.f=[nx,nz];s.top=s.h0+s.rise*(s.rows-1);s.c=[(F[0]+B[0])/2,(s.h0+s.top)/2,(F[1]+B[1])/2];s.R=[];s.free=0;
+  const base=.62+rnd()*.2;
+  for(let r=0;r<s.rows;r++){
+    const t=(r+.55)/s.rows,l=mix(a,d,t),e=mix(b,c,t),W=len(l,e),ins=(s.h0?.55:.05)+(r<s.notch?1.1:0),n=Math.max(0,Math.floor((W-2*ins)/.54)),row=[];
+    let run=0,tk=0;
+    for(let k=0;k<n;k++){
+      if(run--<=0){tk=rnd()<base?1:0;run=1+Math.floor(rnd()*(tk?6:4))}
+      const q=mix(l,e,.5+(k-(n-1)/2)*.54/W),o={s,r,k,x:q[0],y:s.h0+s.rise*r,z:q[1],st:s.closed?3:tk?0:1,i:seats.length,u:rnd()};
+      if(o.st==1)s.free++;seats.push(o);row.push(o)}
+    s.R.push(row)}
+}
+const open=S.filter(s=>!s.closed);
+
+if(!window.THREE){$('load').innerHTML='<div><h2>3D библиотеката не се зареди</h2><p>Провери връзката и отвори страницата отново.</p></div>';throw 0}
+let ren;try{ren=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true,powerPreference:'high-performance'})}catch(e){$('load').innerHTML='<div><h2>Този браузър не показва 3D</h2><p>Опитай в Chrome или Safari с включен WebGL.</p></div>';throw e}
+ren.setClearColor(0x07060a);let dpr=Math.min(devicePixelRatio||1,2);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.12,900),V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const U={uT:{value:0},uHouse:{value:0},uAct:{value:-1},uPx:{value:1},uIn:{value:0},uCat:{value:CAT.map(c=>new THREE.Color(c[2]))}};
+const LIT=`uniform float uT,uHouse,uIn;
+vec3 hue(float k){return .55+.45*cos(6.283*(k+vec3(0.,.36,.62)));}
+vec3 lit(vec3 b,vec3 p,vec3 n){
+  vec3 L=vec3(-29.,7.,0.)-p;float d=length(L);
+  vec3 wash=mix(vec3(1.,.22,.26),vec3(1.,.62,.32),.5+.5*sin(uT*.35))*(max(dot(n,L/d),0.)*.9+.14)*(900./(620.+d*d))*1.15;
+  vec3 sp=vec3(0.);
+  for(int i=0;i<4;i++){float k=float(i);vec2 c=vec2(12.+20.*sin(uT*.31+k*2.1),26.*sin(uT*.23+k*1.7));vec2 q=p.xz-c;sp+=mix(vec3(1.,.16,.2),vec3(.25,.6,1.),mod(k,2.))*exp(-dot(q,q)/70.)*1.25;}
+  vec3 show=b*(vec3(.13,.115,.16)+wash+sp*(.4+.6*max(n.y,0.)));
+  vec3 house=b*(vec3(.36,.37,.42)+vec3(.5,.49,.46)*max(n.y,0.)+.22*max(dot(n,normalize(vec3(-.5,.4,.3))),0.));
+  return mix(show,house,uHouse);}`;
+const mat=(vs,fs,o)=>new THREE.ShaderMaterial(Object.assign({uniforms:U,vertexShader:vs,fragmentShader:fs},o));
+
+// Статична геометрия
+function Geo(){const p=[],n=[],c=[];const g={
+  quad(a,b,d,e,col,flip){const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[e[0]-a[0],e[1]-a[1],e[2]-a[2]];let N=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const l=Math.hypot(...N)||1;N=N.map(x=>x/l);const C=new THREE.Color(col);
+    if(flip){N=N.map(x=>-x);[b,e]=[e,b]}
+    for(const q of [a,b,d,a,d,e]){p.push(...q);n.push(...N);c.push(C.r,C.g,C.b)}},
+  box(x,y,z,w,h,d,col){const a=x-w/2,A=x+w/2,b=y-h/2,B=y+h/2,e=z-d/2,E=z+d/2;
+    g.quad([a,B,E],[A,B,E],[A,B,e],[a,B,e],col);g.quad([a,b,e],[A,b,e],[A,b,E],[a,b,E],col);g.quad([a,b,E],[A,b,E],[A,B,E],[a,B,E],col);g.quad([A,b,e],[a,b,e],[a,B,e],[A,B,e],col);g.quad([A,b,E],[A,b,e],[A,B,e],[A,B,E],col);g.quad([a,b,e],[a,b,E],[a,B,E],[a,B,e],col)},
+  make(){const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.Float32BufferAttribute(p,3));G.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));G.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return G}};return g}
+const solid=mat(`varying vec3 p,n,c;attribute vec3 color;void main(){p=position;n=normal;c=color;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,LIT+`varying vec3 p,n,c;void main(){gl_FragColor=vec4(lit(c,p,normalize(n)),1.);}`);
+const glow=mat(`varying vec3 c;attribute vec3 color;void main(){c=color;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,`uniform float uT;varying vec3 c;void main(){gl_FragColor=vec4(c*(.9+.1*sin(uT*2.)),1.);}`,{side:THREE.DoubleSide});
+const g=Geo(),lg=Geo(),oct=(a)=>a.map(([x,y])=>P(x,y));
+const front=oct([[620,362],[1032,362],[1138,478],[1138,654],[1032,770],[620,770],[524,654],[524,478]]),back=oct([[580,285],[1082,285],[1232,443],[1232,689],[1082,847],[580,847],[430,689],[430,443]]),outer=oct([[572,224],[1090,224],[1246,434],[1246,698],[1090,908],[572,908],[416,698],[416,434]]);
+const RIM=[18.5,18.5,12,12,18.5,18.5,12,12];
+g.quad([-39,0,26],[39,0,26],[39,0,-26],[-39,0,-26],'#26232c');
+for(let i=0;i<8;i++){const j=(i+1)%8,v=(a,y)=>[a[0],y,a[1]],f=front[i],F=front[j],b=back[i],B=back[j],o=outer[i],O=outer[j],sc=(a,k)=>[a[0]*k,a[1]*k];
+  g.quad(v(f,0),v(F,0),v(F,4.6),v(f,4.6),'#4a4552');g.quad(v(F,0),v(f,0),v(f,4.6),v(F,4.6),'#4a4552');
+  lg.quad(v(sc(f,.997),4.25),v(sc(F,.997),4.25),v(sc(F,.997),4.55),v(sc(f,.997),4.55),'#ff4a55');
+  g.quad(v(b,10.2),v(B,10.2),v(O,10.2),v(o,10.2),'#3a3541',true);
+  g.quad(v(b,10.2),v(B,10.2),v(O,10.2),v(o,10.2),'#3a3541');
+  g.quad(v(o,10.2),v(O,10.2),v(O,23),v(o,23),'#37323d');   // вижда се само отвътре
+  lg.quad(v(sc(O,1.13),0),v(sc(o,1.13),0),v(o,RIM[i]),v(O,RIM[j]),i%2?'#2b2631':'#36303c');
+  lg.quad(v(o,RIM[i]),v(O,RIM[j]),v(sc(O,1.012),RIM[j]),v(sc(o,1.012),RIM[i]),'#fff3e4');
+  const m=Math.round(len(o,O)/3);for(let k=1;k<m;k++){const t=k/m,a=mix(sc(o,1.13),sc(O,1.13),t),e=mix(o,O,t),y=RIM[i]+(RIM[j]-RIM[i])*t,w=.12,dx=(O[0]-o[0])/len(o,O)*w,dz=(O[1]-o[1])/len(o,O)*w,h=.3+.6*((k*7)%5)/5;const T=mix(a,e,h);
+    lg.quad([a[0]*1.004-dx,.2,a[1]*1.004-dz],[a[0]*1.004+dx,.2,a[1]*1.004+dz],[T[0]*1.004+dx,y*h,T[1]*1.004+dz],[T[0]*1.004-dx,y*h,T[1]*1.004-dz],k%3?'#8f6a48':'#d9263c')}
+}
+const roof=[];for(let i=0;i<8;i++)roof.push([outer[i][0],23,outer[i][1]]);
+for(let i=1;i<7;i++)g.quad(roof[0],roof[i],roof[i+1],roof[i+1],'#17151b');
+for(let i=1;i<7;i++){const a=roof[0],b=roof[i],c=roof[i+1];/* таван: лице надолу */}
+// Стъпала на трибуните
+for(const s of S){if(!s.h0)continue;const [a,b,c,d]=s.p,col=s.closed?'#2b2830':'#6d6876';
+  for(let r=0;r<s.rows;r++){const y=s.h0+s.rise*r,l=mix(a,d,r/s.rows),e=mix(b,c,r/s.rows),L=mix(a,d,(r+1)/s.rows),E=mix(b,c,(r+1)/s.rows),y0=r?y-s.rise:Math.max(0,s.h0-1.6),v=(q,h)=>[q[0],h,q[1]];
+    const up=(e[0]-l[0])*(L[1]-l[1])-(e[1]-l[1])*(L[0]-l[0])>0;
+    g.quad(v(l,y),v(e,y),v(E,y),v(L,y),col,up);
+    g.quad(v(l,y0),v(e,y0),v(e,y),v(l,y),r?'#4d4856':'#5b5563',!up)}
+  if(s.id[2]=='3'){const f=s.f,o=[f[0]*.05,f[1]*.05];lg.quad([a[0]+o[0],11.5,a[1]+o[1]],[b[0]+o[0],11.5,b[1]+o[1]],[b[0]+o[0],11.7,b[1]+o[1]],[a[0]+o[0],11.7,a[1]+o[1]],s.closed?'#3a1a20':'#ff4a55')}
+}
+// Сцена, конструкция, тонколони, FOH
+g.box(-27.3,.9,0,15.4,1.8,23.7,'#2a2630');g.box(-19.5,.9,0,.1,1.7,23.6,'#111');
+lg.quad([-19.4,1.7,-11.8],[-19.4,1.7,11.8],[-19.4,1.82,11.8],[-19.4,1.82,-11.8],'#fff');
+for(const z of [-12.6,12.6])for(const x of [-20.5,-34.5])g.box(x,7.5,z,.42,15,.42,'#6a6574');
+for(const x of [-20.5,-27,-34.5])g.box(x,15,0,.6,.7,26,'#6a6574');for(const z of [-12.6,12.6])g.box(-27.5,15,z,14.6,.7,.6,'#6a6574');
+for(const z of [-14.2,14.2])for(let i=0;i<8;i++)g.box(-20.6+i*i*.03,13.6-i*.78,z,1.1,.72,1.5,'#17151a');
+g.box(15,.3,0,4,.6,6.2,'#3a3541');g.box(14.2,1.05,0,1,.3,5.4,'#15131a');lg.quad([14.75,1.25,-2.4],[14.75,1.25,2.4],[14.75,1.7,2.4],[14.75,1.7,-2.4],'#39a7ff');
+g.box(-29.5,2.2,0,3,.8,4,'#3a3541');for(const z of [-.9,0,.9])g.box(-29,3,z,.7,.7,.7,'#c9c2d2');
+for(const z of [-6.5,6.5]){g.box(-30,2.6,z,1.1,1.6,2.6,'#101014')}
+const hall=new THREE.Mesh(g.make(),solid),leds=new THREE.Mesh(lg.make(),glow);scene.add(hall,leds);
+// Ферми под покрива, само отвътре
+const tg=Geo();for(let x=-45;x<=45;x+=9){tg.box(x,21.6,0,.35,.35,80,'#6a6574');tg.box(x,20.2,0,.25,.25,80,'#6a6574');for(let z=-36;z<=36;z+=6)tg.box(x,20.9,z,.16,1.3,.16,'#6a6574')}
+for(let z=-36;z<=36;z+=12)tg.box(0,21.6,z,100,.3,.3,'#6a6574');
+const cg=Geo();cg.quad([-56,23,-44],[56,23,-44],[56,23,44],[-56,23,44],'#1c1a21');const inside=new THREE.Group();inside.add(new THREE.Mesh(tg.make(),solid),new THREE.Mesh(cg.make(),solid));scene.add(inside);
+
+// LED екран: стъпаловиден мотив като шевица
+const ledMat=mat(`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,`uniform float uT;varying vec2 v;uniform vec2 uG;
+void main(){vec2 g=floor(v*uG)-floor(uG*.5);vec2 q=abs(g);float t=floor(uT*5.);float sc=mod(floor(uT/9.),3.);
+ float D=q.x+q.y;if(sc>.5)D=max(q.x,q.y)+floor(min(q.x,q.y)*.5);if(sc>1.5)D=abs(q.x-mod(q.y*2.,14.))+floor(q.y*.5);
+ float b=mod(D-t,12.);vec3 c=vec3(.10,.0,.02);
+ if(b<4.)c=vec3(1.,.08,.14);else if(b<5.)c=vec3(1.,.93,.85);else if(b<7.)c=vec3(.5,.0,.07);else if(b<8.)c=vec3(1.,.62,.2);
+ if(mod(q.x+t*.0,6.)<1.&&mod(q.y,6.)<1.)c=vec3(1.,.95,.9);
+ float r=1.-.35*length(v-.5);vec2 px=fract(v*uG);float dot_=smoothstep(.0,.12,min(min(px.x,1.-px.x),min(px.y,1.-px.y)));
+ gl_FragColor=vec4(c*r*(.75+.25*dot_)*1.1,1.);}`,{side:THREE.DoubleSide});
+const screen=(w,h,x,y,z,ry,gx,gy)=>{const m=ledMat.clone();m.uniforms=Object.assign({},U,{uG:{value:new THREE.Vector2(gx,gy)}});const s=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);s.position.set(x,y,z);s.rotation.y=ry;scene.add(s);return s};
+screen(20,9.6,-33.6,7.6,0,Math.PI/2,81,39);screen(6.4,8,-22,8.2,-19,Math.PI/2-.0+(-.35)*-1*-1,27,33);screen(6.4,8,-22,8.2,19,Math.PI/2+.35,27,33);
+
+// Седалки (инстанции)
+const inst=(G,arr)=>{const I=new THREE.InstancedBufferGeometry();for(const k in G.attributes)I.setAttribute(k,G.attributes[k]);const n=arr.length,a=new Float32Array(n*3),b=new Float32Array(n*4);
+  arr.forEach((o,i)=>{a.set([o.x,o.y,o.z],i*3);b.set([Math.atan2(o.f[0],o.f[1]),o.si,o.cat,o.u],i*4)});I.setAttribute('iP',new THREE.InstancedBufferAttribute(a,3));I.setAttribute('iD',new THREE.InstancedBufferAttribute(b,4));I.instanceCount=n;return I};
+const sg=Geo();sg.box(0,.42,.02,.46,.09,.44,'#fff');sg.box(0,.72,-.2,.46,.5,.07,'#fff');
+const seatG=inst(sg.make(),seats.map(o=>({...o,f:o.s.f,si:o.s.i,cat:o.s.cat})));
+const stA=new THREE.InstancedBufferAttribute(new Float32Array(seats.map(o=>o.st)),1);seatG.setAttribute('iS',stA);
+const ROT=`vec3 rot(vec3 v,float a){float s=sin(a),c=cos(a);return vec3(v.x*c+v.z*s,v.y,-v.x*s+v.z*c);}`;
+const seatM=new THREE.Mesh(seatG,mat(ROT+`attribute vec3 iP;attribute vec4 iD;attribute float iS;uniform vec3 uCat[6];uniform float uAct,uHouse,uT;varying vec3 p,n,c;varying float e;
+void main(){n=rot(normal,iD.x);vec3 q=position;e=0.;if(iS>1.5&&iS<2.5){q*=1.12;e=.75+.25*sin(uT*5.);}
+ p=iP+rot(q,iD.x);float a=abs(iD.y-uAct)<.5?1.:0.;vec3 cat=uCat[int(iD.z+.5)];
+ c=iS>2.5?vec3(.13,.12,.15):iS<.5?vec3(.27,.25,.3):cat*mix(.5,.85,a);if(e>0.)c=vec3(1.);if(iS>.5&&iS<1.5)e=-uHouse*mix(.1,.32,a);
+ gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,LIT+`varying vec3 p,n,c;varying float e;void main(){vec3 k=lit(c,p,normalize(n));k+=c*abs(e);gl_FragColor=vec4(k,1.);}`));seatM.frustumCulled=false;scene.add(seatM);
+
+// Публика
+const person=hi=>{const p=[],n=[],q=[];const put=(G,part)=>{if(G.index)G=G.toNonIndexed();for(const [a,b] of [[G.attributes.position,p],[G.attributes.normal,n]])b.push(...a.array);for(let i=0;i<G.attributes.position.count;i++)q.push(part)};
+  put(new THREE.CylinderGeometry(.13,.225,.16,hi?14:6,1,true).scale(1,1,.72).translate(0,1.01,0),0);put(new THREE.CylinderGeometry(.225,.18,.5,hi?14:6,1,true).scale(1,1,.72).translate(0,.68,0),0);put(new THREE.IcosahedronGeometry(.115,hi?3:0).scale(.92,1.18,1.05).translate(0,1.21,.02),1);
+  for(const s of [-1,1])put(new THREE.CylinderGeometry(.034,.05,.56,hi?7:3,1,true).rotateZ(-s*.22).translate(s*.27,1.24,.03),2);
+  const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.Float32BufferAttribute(p,3));G.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));G.setAttribute('part',new THREE.Float32BufferAttribute(q,1));return G};const pg=person(0),pgHi=person(1);
+const band=[[-22.5,0,.9],[-25,-5.5,.05],[-25,5.5,.05],[-30.3,0,.05]].map(([x,z,u],i)=>({x,y:i==3?2.2:1.8,z,f:[1,0],si:-9,cat:9,u}));
+const folk=seats.filter(o=>o.st!=3).map(o=>({...o,f:o.s.f,si:o.s.i,cat:o.s.h0?1:0,ref:o})).concat(band);
+const pgI=inst(pg,folk),pS=new THREE.InstancedBufferAttribute(new Float32Array(folk.map(o=>o.ref?o.ref.st:9)),1);pgI.setAttribute('iS',pS);
+const folkM=new THREE.Mesh(pgI,mat(ROT+`attribute vec3 iP;attribute vec4 iD;attribute float iS,part;uniform float uT,uAct,uHouse;varying vec3 p,n,c;
+void main(){float u=iD.w,k=1.;bool st=iD.z>8.;if(!st){if(iD.z>.5||abs(iD.y-uAct)<.5)k=1.-uHouse;if(iS>1.5&&iS<2.5)k=0.;}
+ vec3 q=position;if(part>1.5&&(st||fract(u*37.)>.3||distance(iP,cameraPosition)<5.))q=vec3(0.,.8,0.);
+ q.x+=sin(uT*2.1+u*50.)*.05*max(q.y-.6,0.);q.y+=abs(sin(uT*3.9+u*9.))*.06*(1.-uHouse);if(st)q*=1.42;
+ n=rot(normal,iD.x);p=iP+rot(q*k,iD.x);
+ c=part<.5?mix(vec3(.2,.19,.25),vec3(.62,.5,.5),fract(u*91.)):(part<1.5&&position.z<.05?mix(vec3(.12,.08,.07),vec3(.5,.34,.2),fract(u*53.)):vec3(.78,.58,.48));if(part<.5&&fract(u*17.)>.88)c=vec3(.95);if(st)c=vec3(1.5);
+ gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,LIT+`varying vec3 p,n,c;void main(){vec3 N=normalize(n),v=normalize(cameraPosition-p);float f=pow(1.-abs(dot(N,v)),2.5);gl_FragColor=vec4(lit(c,p,N)+f*vec3(.62,.2,.17)*(1.-uHouse),1.);}`));folkM.frustumCulled=false;scene.add(folkM);
+// Близките зрители са с повече детайл, само около избраното място
+let nearM=null;const near=o=>{if(nearM){scene.remove(nearM);nearM.geometry.dispose();nearM=null}if(!o)return;const L=[];folk.forEach((f,i)=>{if(f.ref&&f.ref.st!=2&&Math.hypot(f.x-o.x,f.y-o.y,f.z-o.z)<13){L.push(f);pS.array[i]=2}});pS.needsUpdate=true;
+  const G=inst(pgHi,L);G.setAttribute('iS',new THREE.InstancedBufferAttribute(new Float32Array(L.length),1));nearM=new THREE.Mesh(G,folkM.material);nearM.frustumCulled=false;scene.add(nearM)};
+
+// Светещи точки: телефони, град, трафик по Цариградско шосе
+const pts=(arr,vs,o)=>{const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.Float32BufferAttribute(arr.flatMap(a=>a.slice(0,3)),3));G.setAttribute('d',new THREE.Float32BufferAttribute(arr.flatMap(a=>a.slice(3)),4));
+  const m=new THREE.Points(G,mat(`attribute vec4 d;uniform float uT,uHouse,uPx,uIn;varying vec4 c;void main(){vec3 p=position;float a=1.,s=1.;${vs};vec4 m=viewMatrix*vec4(p,1.);c=vec4(d.rgb,a);gl_PointSize=clamp(uPx*s/-m.z,1.5,uPx*.02);gl_Position=projectionMatrix*m;}`,`varying vec4 c;void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(c.rgb*c.a*smoothstep(.5,.0,r),1.);}`,{blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));m.frustumCulled=false;scene.add(m);return m};
+pts(folk.filter(o=>o.ref&&o.u>.86).map(o=>[o.x+o.f[0]*.25,o.y+1.42,o.z+o.f[1]*.25,.9,.93,1,o.u*99]),'a=(1.-uHouse)*(.35+.65*step(.2,sin(uT*.7+d.w*7.)));s=.5');
+const city=[];for(let i=0;i<2600;i++){const a=rnd()*6.283,r=78+rnd()*rnd()*420,x=Math.cos(a)*r,z=Math.sin(a)*r;if(Math.abs(x+96)<13)continue;const gx=Math.round(x/14)*14+(rnd()-.5)*2,w=rnd();city.push([w<.6?gx:x,.5+rnd()*4,w<.6?z:Math.round(z/18)*18,1,.62+rnd()*.25,.3+rnd()*.3,rnd()])}
+const out=[pts(city,'a=.75*(1.-uIn);s=2.6;')];
+const cars=[];for(let i=0;i<360;i++){const w=i%2;cars.push([-96+(w?-1:1)*(3+Math.floor(rnd()*3)*2.6),.8,rnd()*700-350,1,w?.12:.92,w?.1:.8,(w?-1:1)*(9+rnd()*7)])}
+out.push(pts(cars,'p.z=mod(p.z+uT*d.w+350.,700.)-350.;a=1.-uIn;s=2.4;'));
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(1400,1400).rotateX(-Math.PI/2).translate(0,-.1,0),mat(`varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,`varying vec3 p;void main(){float r=length(p.xz);vec3 c=vec3(.05,.042,.052)+vec3(.13,.075,.05)*exp(-pow((r-62.)/24.,2.));if(abs(p.x+96.)<11.)c=vec3(.085,.075,.08);c*=smoothstep(520.,90.,r);gl_FragColor=vec4(c+vec3(.027,.023,.035),1.);}`));scene.add(ground);out.push(ground);
+
+// Лъчи
+const beams=[];{const cg=new THREE.CylinderGeometry(.12,2.3,44,14,1,true).translate(0,-22,0);
+for(let i=0;i<12;i++){const m=mat(`varying vec3 n,w;varying float h;void main(){h=-position.y/44.;vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;n=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*q;}`,`uniform vec3 uC;uniform float uHouse;varying vec3 n,w;varying float h;void main(){float f=abs(dot(normalize(n),normalize(cameraPosition-w)));float a=pow(f,2.)*pow(1.-h,1.6)*smoothstep(.5,4.,distance(cameraPosition,w));gl_FragColor=vec4(uC*a*.62*(1.-uHouse*.92),1.);}`,{blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,side:THREE.DoubleSide});
+  m.uniforms=Object.assign({},U,{uC:{value:new THREE.Color(['#ff2438','#ff8a3a','#4a8cff'][i%3])}});const b=new THREE.Mesh(cg,m);b.position.set(i%2?-20.4:-27,14.6,-11+i*2);scene.add(b);beams.push(b)}}
+const hz=document.createElement('canvas');hz.width=hz.height=128;{const c=hz.getContext('2d'),q=c.createRadialGradient(64,64,0,64,64,64);q.addColorStop(0,'rgba(255,90,80,.55)');q.addColorStop(.4,'rgba(255,50,60,.16)');q.addColorStop(1,'rgba(255,40,60,0)');c.fillStyle=q;c.fillRect(0,0,128,128)}
+const haze=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(hz),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));haze.position.set(-24,8,0);haze.scale.set(58,40,1);scene.add(haze);
+
+// Слой за избор на сектор
+const plates=[],labels=new THREE.Group();scene.add(labels);
+for(const s of open){const [a,b,c,d]=s.p,y0=s.h0+1.7,y1=s.top+1.9,G=new THREE.BufferGeometry(),v=(q,o,y)=>{const m=mix(q,[s.c[0],s.c[2]],.05);return[m[0],y,m[1]]};
+  G.setAttribute('position',new THREE.Float32BufferAttribute([...v(a,0,y0),...v(b,0,y0),...v(c,0,y1),...v(a,0,y0),...v(c,0,y1),...v(d,0,y1)],3));
+  const m=new THREE.Mesh(G,new THREE.MeshBasicMaterial({color:CAT[s.cat][2],transparent:true,opacity:.3,side:THREE.DoubleSide,depthWrite:false}));m.userData=s;s.m=m;plates.push(m);scene.add(m);
+  const k=document.createElement('canvas');k.width=192;k.height=80;const x=k.getContext('2d');s.draw=()=>{x.clearRect(0,0,192,80);x.font='800 66px "Sofia Sans Extra Condensed","Arial Narrow",sans-serif';x.textAlign='center';x.textBaseline='middle';x.lineWidth=12;x.strokeStyle='rgba(10,8,14,.85)';x.lineJoin='round';x.strokeText(s.id,96,42);x.fillStyle='#fff';x.fillText(s.id,96,42);s.tx.needsUpdate=true};
+  s.tx=new THREE.CanvasTexture(k);s.draw();const l=new THREE.Sprite(new THREE.SpriteMaterial({map:s.tx,transparent:true,depthTest:false}));const z=len(s.p[0],s.p[1])<6.5?.72:1;l.scale.set(7.4*z,3.1*z,1);l.position.set(s.c[0],s.c[1]+2.6,s.c[2]);labels.add(l);s.l=l}
+document.fonts&&document.fonts.load('800 66px "Sofia Sans Extra Condensed"').then(()=>open.forEach(s=>s.draw())).catch(()=>{});
+
+// Камера и състояние
+let W=1,H=1,mode=0,sec=null,sel=[],N=2,hov=null,filt=-1,tw=null,seatRef=null,look={y:0,p:0},fovZ=1;
+const orb={c:V(0,2,0),az:0,el:.95,d:120},pos=V(120,90,0),tgt=V(0,0,0);let fov=40;
+const dirOf=o=>V(Math.cos(o.az)*Math.cos(o.el),Math.sin(o.el),Math.sin(o.az)*Math.cos(o.el));
+const free=()=>{const r=$('panel').getBoundingClientRect(),side=W>=760;return side?{w:W-r.width-20,h:H,ox:(r.width+20)/2,oy:0}:{w:W,h:H-r.height-(mode<2?60:0),ox:0,oy:r.height/2-(mode<2?30:0)}};
+const fit=(w,h)=>{const f=free(),t=Math.tan(20*Math.PI/180),py=2*t/H;return Math.max(w/(py*f.w),h/(py*f.h))};
+function pose(){ // целева поза за режима
+  if(mode==0){const d=fit(W<760?98:104,W<760?98:118)*orb.z;return{p:orb.c.clone().addScaledVector(dirOf(orb),d),t:orb.c.clone(),f:40}}
+  if(mode==1){const d=orb.d*orb.z;return{p:orb.c.clone().addScaledVector(dirOf(orb),d),t:orb.c.clone(),f:40}}
+  const o=seatRef,e=V(o.x,o.y+1.24,o.z),asp=free().w/H;const cp=Math.cos(look.p);return{p:e,t:e.clone().add(V(Math.cos(look.y)*cp,Math.sin(look.p),Math.sin(look.y)*cp)),f:Math.min(82,Math.max(58,2*Math.atan(Math.tan(.46)/asp)*57.3))*fovZ}}
+orb.z=1;
+function fly(ms){const q=cam.quaternion.clone();tw={t:0,ms:still?1:ms,p:pos.clone(),q,f:fov,h:U.uHouse.value}}
+function resize(){W=innerWidth;H=innerHeight;ren.setPixelRatio(dpr);ren.setSize(W,H,false);cam.aspect=W/H;U.uPx.value=H*dpr}
+addEventListener('resize',resize);
+const tmp=new THREE.PerspectiveCamera(),ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+let off={x:0,y:0};
+function place(dt){const g=pose();tmp.position.copy(g.p);tmp.lookAt(g.t);let k=1;
+  if(tw){tw.t+=dt*1000/tw.ms;k=ease(Math.min(1,tw.t));pos.lerpVectors(tw.p,g.p,k);pos.y+=Math.sin(k*Math.PI)*Math.min(9,tw.p.distanceTo(g.p)*.1);cam.quaternion.copy(tw.q).slerp(tmp.quaternion,k);fov=tw.f+(g.f-tw.f)*k;U.uHouse.value=tw.h+((mode==1?1:0)-tw.h)*k;if(tw.t>=1)tw=null}
+  else{pos.copy(g.p);cam.quaternion.copy(tmp.quaternion);fov=g.f;U.uHouse.value=mode==1?1:0}
+  cam.position.copy(pos);cam.fov=fov;const f=free(),e=still?1:Math.min(1,dt*6);off.x+=(f.ox-off.x)*e;off.y+=(f.oy-off.y)*e;cam.setViewOffset(W,H,off.x,off.y,W,H);cam.updateMatrixWorld();
+  const ins=pos.y<22&&Math.abs(pos.x)<52&&Math.abs(pos.z)<43;inside.visible=ins;U.uIn.value=ins?1:0;out.forEach(o=>o.visible=!ins)}
+function paint(){for(const m of plates){const s=m.userData,on=hov==s,dim=filt>=0&&s.cat!=filt;m.visible=s.l.visible=mode==0&&!(tw&&tw.t<.5&&pos.y<25);m.material.opacity=on?.85:dim?.03:filt>=0?.62:.3;s.l.material.opacity=dim?.15:1}}
+let last=0,slow=0,cnt=0;
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000||.016);
+  if(cnt++>40&&cnt<400&&!document.hidden){slow+=(now-last>30)?1:-.5;if(slow<0)slow=0;if(slow>25&&dpr>1){dpr=Math.max(1,dpr-.5);slow=0;resize()}}
+  last=now;if(!still)U.uT.value+=dt;const t=U.uT.value;
+  if(mode==0&&!tw&&!still&&!touched)orb.az=Math.sin(t*.16)*.22;
+  beams.forEach((b,i)=>{b.rotation.set(Math.sin(t*.5+i*.9)*.55,0,.95+.38*Math.sin(t*.37+i*1.3))});
+  haze.material.opacity=(1-U.uHouse.value)*(.75+.25*Math.sin(t*1.9));
+  place(dt);paint();tipAt();ren.render(scene,cam)}
+
+// Интерфейс
+const eur=n=>n+' €',show=i=>{for(let k=0;k<4;k++)$('s'+k).hidden=k!=i};
+let mt;const say=t=>{$('msg').textContent=t;$('msg').hidden=false;clearTimeout(mt);mt=setTimeout(()=>$('msg').hidden=true,2600)};
+$('cats').innerHTML=CAT.map((c,i)=>`<button aria-pressed="false"><i style="background:${c[2]}"></i><span><b>${eur(c[1])}</b>${c[0]}</span></button>`).join('');
+[...$('cats').children].forEach((b,i)=>b.onclick=()=>{filt=filt==i?-1:i;[...$('cats').children].forEach((x,k)=>x.setAttribute('aria-pressed',k==filt))});
+const by=[['A','Трибуна A'],['B','Трибуна B, срещу сцената'],['C','Трибуна C'],['DEF','Терен']];
+$('pick').innerHTML='<option value="">Сектор от списък</option>'+by.map(([l,n])=>`<optgroup label="${n}">${open.filter(s=>l.includes(s.id[0])).sort((a,b)=>a.id<b.id?-1:1).map(s=>`<option value="${s.i}">${s.id}, ${eur(CAT[s.cat][1])}, ${s.free} свободни</option>`).join('')}</optgroup>`).join('');
+$('pick').onchange=e=>{if(e.target.value)goSec(S[e.target.value])};
+function mark(list){for(const o of sel){o.st=1;stA.array[o.i]=1}sel=list;for(const o of sel){o.st=2;stA.array[o.i]=2}stA.needsUpdate=true;folk.forEach((o,i)=>{if(o.ref)pS.array[i]=o.ref.st});pS.needsUpdate=true}
+function goHome(){mode=0;near(null);mark([]);sec=null;hov=null;U.uAct.value=-1;orb.c.set(0,2,0);orb.az=0;orb.el=W<760?1.02:.86;orb.z=1;touched=false;$('pick').value='';show(0);fly(1700)}
+function goSec(s,keep){near(null);sec=s;mode=1;if(!keep)mark([]);hov=null;filt=-1;[...$('cats').children].forEach(x=>x.setAttribute('aria-pressed',false));U.uAct.value=s.i;
+  $('t1').textContent='Сектор '+s.id;$('p1').textContent=eur(CAT[s.cat][1]);$('d1').textContent=`${s.free} свободни. Докосни място за гледката.`;$('k1').style.background=CAT[s.cat][2];show(1);
+  orb.c.set(...s.c);orb.az=Math.atan2(s.f[1],s.f[0]);orb.el=s.h0?.72:.95;orb.z=1;fov=40;const w=Math.max(len(s.p[0],s.p[1]),len(s.p[2],s.p[3])),dp=len(mix(s.p[0],s.p[1],.5),mix(s.p[2],s.p[3],.5));orb.d=fit(w+1.5,dp+3);fly(1700)}
+function windowAt(o){const R=o.s.R[o.r];let b=null,bd=99;for(let a=o.k-N+1;a<=o.k;a++){if(a<0||a+N>R.length)continue;let ok=true;for(let i=a;i<a+N;i++)if(R[i].st!=1&&R[i].st!=2)ok=false;const d=Math.abs(a+(N-1)/2-o.k);if(ok&&d<bd){bd=d;b=a}}return b==null?null:R.slice(b,b+N)}
+function goSeat(list){mark(list);seatRef=list[Math.floor((list.length-1)/2)];near(seatRef);mode=2;const o=seatRef,dx=-27-o.x,dz=-o.z,dy=6-(o.y+1.24),h=Math.hypot(dx,dz);look.y=Math.atan2(dz,dx);look.p=Math.atan2(dy,h);fovZ=1;fillSeat();show(2);fly(2300);drag&&(drag=null)}
+const spot=()=>{const a=sel[0],b=sel[sel.length-1];return `ред ${a.r+1}, ${N>1?`места ${a.k+1}–${b.k+1}`:`място ${a.k+1}`}`};
+function fillSeat(){const o=seatRef,d=Math.hypot(o.x+19.6,o.z,o.y+1.2-3),a=Math.abs(Math.atan2(o.z,o.x+27)*57.3),c=CAT[o.s.cat][1];
+  $('t2').textContent='Сектор '+o.s.id;$('p2').textContent=eur(c*sel.length);$('d2').textContent=`${spot()[0].toUpperCase()+spot().slice(1)}. Плъзни, за да се огледаш.`;
+  $('facts').innerHTML=[[`${Math.round(d)} м`,'до сцената'],[`${Math.round(a)}°`,a<12?'срещу сцената':a<40?'леко встрани':'отстрани'],[`${(o.y+1.2).toFixed(1).replace('.',',')} м`,'очи над терена']].map(x=>`<div><b>${x[0]}</b>${x[1]}</div>`).join('')}
+$('b1').onclick=goHome;$('b2').onclick=()=>goSec(sec);$('b3').onclick=()=>show(2);$('again').onclick=goHome;
+$('take').onclick=()=>{$('p3').textContent=eur(CAT[sec.cat][1]*sel.length);$('d3').textContent=`Сектор ${sec.id}, ${spot()}.`;show(3)};
+const setN=n=>{N=Math.max(1,Math.min(6,n));$('n').textContent=N;hov=null};$('less').onclick=()=>setN(N-1);$('more').onclick=()=>setN(N+1);
+$('best').onclick=()=>{let b=null,bs=1e9;for(const R of sec.R)for(let a=0;a+N<=R.length;a++){const w=R.slice(a,a+N);if(w.some(o=>o.st!=1))continue;const s=Math.abs(a+(N-1)/2-(R.length-1)/2)*.35+(sec.h0?Math.abs(w[0].r-sec.rows*.35):w[0].r);if(s<bs){bs=s;b=w}}b?goSeat(b):say(`Няма ${N} съседни места в този сектор`)};
+
+// Посочване и жестове
+const ray=new THREE.Raycaster(),cv=$('gl');let ptr=null,drag=null,touched=false;const fing=new Map();let pinch=0;
+const secAt=(x,y)=>{ray.setFromCamera({x:x/W*2-1,y:1-y/H*2},cam);const h=ray.intersectObjects(plates);return h[0]?h[0].object.userData:null};
+const sv=V(0,0,0);
+function seatAt(x,y,r){let b=null,bd=r*r;for(const R of sec.R)for(const o of R){if(o.st!=1&&o.st!=2)continue;sv.set(o.x,o.y+.6,o.z).project(cam);const dx=(sv.x+1)*W/2-x,dy=(1-sv.y)*H/2-y,d=dx*dx+dy*dy;if(d<bd){bd=d;b=o}}return b}
+function hover(x,y){if(tw)return;if(mode==0){hov=secAt(x,y);cv.style.cursor=hov?'pointer':'grab'}else if(mode==1){const o=seatAt(x,y,24),w=o&&windowAt(o);hov=w;mark(w||[]);cv.style.cursor=w?'pointer':'grab'}}
+function tipAt(){const t=$('tip');if(!ptr||!hov||mode>1||drag){t.hidden=true;return}t.hidden=false;const txt=mode==0?`<b>${hov.id}</b>${eur(CAT[hov.cat][1])}, ${hov.free} свободни`:`<b>Ред ${hov[0].r+1}</b>${N>1?`Места ${hov[0].k+1}–${hov[N-1].k+1}`:`Място ${hov[0].k+1}`}, ${eur(CAT[sec.cat][1]*N)}`;if(t._t!=txt)t.innerHTML=t._t=txt;t.style.transform=`translate(${Math.min(W-170,ptr.x+16)}px,${Math.max(8,ptr.y-58)}px)`}
+const spread=()=>{const [a,b]=[...fing.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+function zoom(k){if(mode==2)fovZ=Math.max(.35,Math.min(1.15,fovZ*k));else orb.z=Math.max(.4,Math.min(1.35,orb.z*k))}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);fing.set(e.pointerId,{x:e.clientX,y:e.clientY});if(fing.size==2){pinch=spread();drag=null}else drag={x:e.clientX,y:e.clientY,m:0};ptr=null});
+cv.addEventListener('pointermove',e=>{const f=fing.get(e.pointerId);if(!f){if(e.pointerType=='mouse'){ptr={x:e.clientX,y:e.clientY};hover(ptr.x,ptr.y)}return}
+  const dx=e.clientX-f.x,dy=e.clientY-f.y;f.x=e.clientX;f.y=e.clientY;
+  if(fing.size==2){const s=spread();zoom(pinch/s);pinch=s;return}
+  if(!drag)return;drag.m+=Math.abs(dx)+Math.abs(dy);if(drag.m<8)return;touched=true;
+  if(mode==2){const k=fov/H*.0175;look.y-=dx*k;look.p=Math.max(-1.2,Math.min(1.2,look.p+dy*k))}
+  else{orb.az+=dx*.005;orb.el=Math.max(mode?.3:.45,Math.min(1.45,orb.el+dy*.004))}});
+const end=e=>{const f=fing.get(e.pointerId);fing.delete(e.pointerId);if(!f)return;const d=drag;drag=null;if(e.type!='pointerup'||!d||d.m>=8||tw)return;
+  if(mode==0){const s=secAt(e.clientX,e.clientY);if(s)goSec(s)}
+  else if(mode==1){const o=seatAt(e.clientX,e.clientY,30);if(!o)return;const w=windowAt(o);w?goSeat(w):say(`Тук няма ${N} съседни свободни места`)}};
+cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);cv.addEventListener('pointerleave',()=>{ptr=null;if(mode==0)hov=null});
+cv.addEventListener('wheel',e=>{e.preventDefault();touched=true;zoom(Math.exp(e.deltaY*.001))},{passive:false});
+addEventListener('keydown',e=>{if(e.key=='Escape'){if(mode==2)goSec(sec);else if(mode==1)goHome()}});
+
+resize();goHome();tw=null;{const f=free();off={x:f.ox,y:f.oy}}$('load').hidden=true;requestAnimationFrame(frame);
+}
+</script></body></html>

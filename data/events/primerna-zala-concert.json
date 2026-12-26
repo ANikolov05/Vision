@@ -1,0 +1,123 @@
+{
+  "id": "primerna-zala-concert",
+  "venueId": "primerna-zala",
+  "mode": "concert",
+  "layout": "seated",
+  "name": {
+    "bg": "Концерт със седящи места",
+    "en": "Seated concert"
+  },
+  "openSectors": [
+    "107",
+    "108",
+    "109",
+    "110",
+    "111",
+    "112",
+    "113",
+    "114",
+    "115",
+    "116",
+    "117",
+    "118",
+    "119",
+    "120",
+    "121",
+    "122",
+    "123",
+    "207",
+    "208",
+    "209",
+    "210",
+    "211",
+    "212",
+    "213",
+    "214",
+    "215",
+    "216",
+    "217",
+    "218",
+    "219",
+    "220",
+    "221",
+    "222",
+    "223",
+    "P1",
+    "P4",
+    "P2",
+    "P5",
+    "P3",
+    "P6"
+  ],
+  "currency": "EUR",
+  "categories": [
+    {
+      "id": "floor-front",
+      "label": {
+        "bg": "Партер отпред",
+        "en": "Front floor"
+      },
+      "amountCents": 9000,
+      "color": "#ff6f61"
+    },
+    {
+      "id": "floor",
+      "label": {
+        "bg": "Партер",
+        "en": "Floor"
+      },
+      "amountCents": 7200,
+      "color": "#ffb52e"
+    },
+    {
+      "id": "lower-side",
+      "label": {
+        "bg": "Долно ниво, отстрани",
+        "en": "Lower tier, sides"
+      },
+      "amountCents": 5800,
+      "color": "#35c9a5"
+    },
+    {
+      "id": "lower-end",
+      "label": {
+        "bg": "Долно ниво, срещу сцената",
+        "en": "Lower tier, facing the stage"
+      },
+      "amountCents": 5200,
+      "color": "#4d9dff"
+    },
+    {
+      "id": "upper-side",
+      "label": {
+        "bg": "Горно ниво, отстрани",
+        "en": "Upper tier, sides"
+      },
+      "amountCents": 3200,
+      "color": "#b58cff"
+    },
+    {
+      "id": "upper-end",
+      "label": {
+        "bg": "Горно ниво, срещу сцената",
+        "en": "Upper tier, facing the stage"
+      },
+      "amountCents": 2800,
+      "color": "#e887c8"
+    }
+  ],
+  "pricing": {
+    "floor-front": "floor-front",
+    "floor": "floor",
+    "lower-side": "lower-side",
+    "lower-end": "lower-end",
+    "upper-side": "upper-side",
+    "upper-end": "upper-end"
+  },
+  "occupancy": {
+    "provider": "sample",
+    "seed": 4101,
+    "fill": 0.7
+  },
+  "demo": true
+}

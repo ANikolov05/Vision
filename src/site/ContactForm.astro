@@ -1,0 +1,81 @@
+---
+import type { Lang } from '@/i18n';
+import { siteText } from '@/i18n/site';
+import { contactMessages } from '@/server/contact-messages';
+import { LIMITS, type Field } from '@/server/contact';
+
+interface Props {
+  lang: Lang;
+  hall?: string;
+  message?: string;
+}
+const { lang, hall = '', message = '' } = Astro.props;
+const t = siteText[lang].contact;
+const m = contactMessages[lang].fields;
+
+const inputs: { name: Exclude<Field, 'message'>; type: 'text' | 'email'; autocomplete: string; value: string }[] = [
+  { name: 'name', type: 'text', autocomplete: 'name', value: '' },
+  { name: 'hall', type: 'text', autocomplete: 'organization', value: hall },
+  { name: 'email', type: 'email', autocomplete: 'email', value: '' },
+];
+---
+
+<noscript>
+  <style>
+    .contact-form {
+      display: none;
+    }
+  </style>
+  <p class="form-status is-error">{t.noscript}</p>
+</noscript>
+<form class="contact-form" method="post" action={`/api/contact?lang=${lang}`} novalidate data-lang={lang} data-offline={t.offline} data-sending={t.sending}>
+  {
+    inputs.map((f) => (
+      <div class="field">
+        <label for={`c-${f.name}`}>{t[f.name]}</label>
+        <input
+          id={`c-${f.name}`}
+          name={f.name}
+          type={f.type}
+          autocomplete={f.autocomplete}
+          spellcheck={f.name === 'email' ? 'false' : undefined}
+          required
+          maxlength={LIMITS[f.name]}
+          value={f.value}
+          aria-describedby={`c-${f.name}-error`}
+          data-required={m[f.name].required}
+          data-invalid={m[f.name].invalid}
+        />
+        <p class="field-error" id={`c-${f.name}-error`} hidden />
+      </div>
+    ))
+  }
+  <div class="field">
+    <label for="c-message">{t.message}</label>
+    <textarea
+      id="c-message"
+      name="message"
+      rows="6"
+      required
+      maxlength={LIMITS.message}
+      aria-describedby="c-message-error c-message-hint"
+      data-required={m.message.required}
+      data-invalid={m.message.invalid}>{message}</textarea>
+    <p class="field-error" id="c-message-error" hidden></p>
+    <p class="field-hint" id="c-message-hint">{t.messageHint}</p>
+  </div>
+  <div class="field-trap" aria-hidden="true">
+    <label for="c-website">{t.honeypot}</label>
+    <input id="c-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+  </div>
+  <div class="form-end">
+    <button class="btn" type="submit">{t.send}</button>
+    <p class="form-status" role="status" tabindex="-1"></p>
+  </div>
+  <p class="form-privacy">{t.privacy}</p>
+</form>
+
+<script>
+  import { setupContactForm } from './contact-client';
+  document.querySelectorAll<HTMLFormElement>('.contact-form').forEach(setupContactForm);
+</script>

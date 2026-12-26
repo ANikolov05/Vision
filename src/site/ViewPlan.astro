@@ -1,0 +1,61 @@
+---
+import { formatNumber, type Lang } from '@/i18n';
+import { siteText } from '@/i18n/site';
+import HallPlan from './HallPlan.astro';
+import { sampleSeats, type Plan } from './plan';
+
+interface Props {
+  plan: Plan;
+  lang: Lang;
+}
+const { plan, lang } = Astro.props;
+const t = siteText[lang].spectator;
+const { venue } = plan;
+const { seats, focus } = sampleSeats(plan);
+// Надписът до ръба на залата се подравнява навътре.
+const { x, w } = plan.bounds;
+const anchor = (at: number) => (at > x + w * 0.85 ? 'end' : at < x + w * 0.15 ? 'start' : 'middle');
+const metres = (n: number, digits: number) => `${formatNumber(n, lang, digits)}\u00a0${lang === 'bg' ? 'м' : 'm'}`;
+---
+
+<div class="views">
+  <HallPlan plan={plan} label={t.plan} fill={(s) => (seats.some((x) => x.sector === s.id) ? s.category?.color : undefined)}>
+    {seats.map((s) => <path class="sight" d={`M${s.at.join(' ')}L${focus.join(' ')}`} />)}
+    <circle class="sight-focus" cx={focus[0]} cy={focus[1]} r="16"></circle>
+    {
+      seats.map((s) => (
+        <>
+          <circle class="sight-seat" cx={s.at[0]} cy={s.at[1]} r="20" />
+          <text class="sight-name" x={s.at[0]} y={s.at[1] + 88} text-anchor={anchor(s.at[0])}>{t.kinds[s.kind]}</text>
+        </>
+      ))
+    }
+  </HallPlan>
+  <div>
+    <ul class="view-list">
+      {
+        seats.map((s) => (
+          <li>
+            <h3>{t.kinds[s.kind]}</h3>
+            <p>{t.seat(s.sector, s.row, s.seat)}</p>
+            <dl>
+              <div>
+                <dt>{t.distance}</dt>
+                <dd>{metres(s.facts.distance, 0)}</dd>
+              </div>
+              <div>
+                <dt>{t.angle}</dt>
+                <dd>{formatNumber(s.facts.angle, lang)}°</dd>
+              </div>
+              <div>
+                <dt>{t.height}</dt>
+                <dd>{metres(s.facts.eyeHeight, venue.approximate ? 0 : 1)}</dd>
+              </div>
+            </dl>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="note">{t.note} {venue.approximate && venue.sourceNote?.[lang]}</p>
+  </div>
+</div>

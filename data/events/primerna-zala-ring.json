@@ -1,0 +1,72 @@
+{
+  "id": "primerna-zala-ring",
+  "venueId": "primerna-zala",
+  "name": {
+    "bg": "Боксова вечер",
+    "en": "Fight night"
+  },
+  "mode": "ring",
+  "layout": "ring",
+  "openSectors": "all",
+  "currency": "EUR",
+  "categories": [
+    {
+      "id": "ringside",
+      "label": {
+        "bg": "Места до ринга",
+        "en": "Ringside"
+      },
+      "amountCents": 8500,
+      "color": "#ff6f61"
+    },
+    {
+      "id": "lower-side",
+      "label": {
+        "bg": "Долно ниво, дълга страна",
+        "en": "Lower tier, sideline"
+      },
+      "amountCents": 5500,
+      "color": "#35c9a5"
+    },
+    {
+      "id": "lower-end",
+      "label": {
+        "bg": "Долно ниво, къса страна",
+        "en": "Lower tier, ends"
+      },
+      "amountCents": 4800,
+      "color": "#4d9dff"
+    },
+    {
+      "id": "upper-side",
+      "label": {
+        "bg": "Горно ниво, дълга страна",
+        "en": "Upper tier, sideline"
+      },
+      "amountCents": 3000,
+      "color": "#b58cff"
+    },
+    {
+      "id": "upper-end",
+      "label": {
+        "bg": "Горно ниво, къса страна",
+        "en": "Upper tier, ends"
+      },
+      "amountCents": 2600,
+      "color": "#e887c8"
+    }
+  ],
+  "pricing": {
+    "ringside": "ringside",
+    "lower-side": "lower-side",
+    "lower-end": "lower-end",
+    "upper-side": "upper-side",
+    "upper-end": "upper-end"
+  },
+  "occupancy": {
+    "provider": "sample",
+    "seed": 4105,
+    "fill": 0.68
+  },
+  "demo": true
+}

@@ -1,0 +1,45 @@
+---
+import type { Plan, PlanSector } from './plan';
+
+interface Props {
+  plan: Plan;
+  /** Описание за екранен четец. Без него чертежът е украса към текста до него. */
+  label?: string;
+  /** Рисува всяка седалка. За малките чертежи е излишно. */
+  seats?: boolean;
+  /** Цвят на сектора; undefined го оставя само с контур. */
+  fill?: (s: PlanSector) => string | undefined;
+  /** Поле около залата в единици на чертежа. */
+  pad?: number;
+  class?: string;
+}
+
+const { plan, label, seats = false, fill, pad = 30, class: className } = Astro.props;
+const { x, y, w, h } = plan.bounds;
+const seatWidth = 7.4;
+---
+
+<svg
+  class:list={['plan', className]}
+  viewBox={`${x - pad} ${y - pad} ${w + 2 * pad} ${h + 2 * pad}`}
+  role={label ? 'img' : undefined}
+  aria-label={label}
+  aria-hidden={label ? undefined : 'true'}
+>
+  <polygon class="plan-outer" points={plan.outer}></polygon>
+  <polygon class="plan-front" points={plan.front}></polygon>
+  {plan.stage && <polygon class="plan-stage" points={plan.stage} />}
+  {plan.court && <polygon class="plan-court" points={plan.court} />}
+  {
+    plan.sectors.map((s) => (
+      <polygon class:list={['plan-sector', !s.open && 'plan-closed']} points={s.polygon} style={fill?.(s) && `fill:${fill(s)}`} />
+    ))
+  }
+  {
+    seats &&
+      plan.sectors.map((s) => (
+        <path class="plan-rows" d={s.rows} stroke-dasharray={`${seatWidth} ${+(s.pitch - seatWidth).toFixed(2)}`} stroke-dashoffset={-(s.pitch - seatWidth) / 2} />
+      ))
+  }
+  <slot />
+</svg>

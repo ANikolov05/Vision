@@ -1,0 +1,63 @@
+{
+  "id": "arena-8888-basketball",
+  "venueId": "arena-8888",
+  "name": {
+    "bg": "Баскетболен мач",
+    "en": "Basketball game"
+  },
+  "mode": "basketball",
+  "layout": "court",
+  "openSectors": "all",
+  "currency": "EUR",
+  "categories": [
+    {
+      "id": "lower-side",
+      "label": {
+        "bg": "Ниво 1, по дължина",
+        "en": "Level 1, sideline"
+      },
+      "amountCents": 4500,
+      "color": "#ff9838"
+    },
+    {
+      "id": "middle-side",
+      "label": {
+        "bg": "Ниво 2, по дължина",
+        "en": "Level 2, sideline"
+      },
+      "amountCents": 3000,
+      "color": "#2fd0b0"
+    },
+    {
+      "id": "ends",
+      "label": {
+        "bg": "Къси страни",
+        "en": "Ends"
+      },
+      "amountCents": 2000,
+      "color": "#4f94ff"
+    },
+    {
+      "id": "upper",
+      "label": {
+        "bg": "Ниво 3",
+        "en": "Level 3"
+      },
+      "amountCents": 1200,
+      "color": "#c08cff"
+    }
+  ],
+  "pricing": {
+    "lower-side": "lower-side",
+    "lower-end": "ends",
+    "middle-side": "middle-side",
+    "middle-end": "ends",
+    "upper-side": "upper"
+  },
+  "occupancy": {
+    "provider": "sample",
+    "seed": 8890,
+    "fill": 0.6
+  },
+  "demo": true
+}

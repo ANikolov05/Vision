@@ -1,0 +1,79 @@
+---
+import Base from '@/layouts/Base.astro';
+import SeatPicker from '@/ui/SeatPicker.astro';
+import type { Lang } from '@/i18n';
+import type { prepareEmbed } from './server';
+
+interface Props {
+  lang: Lang;
+  embed: ReturnType<typeof prepareEmbed>;
+}
+
+const { lang, embed } = Astro.props;
+const { event, allowed, siblings } = embed;
+
+const T = {
+  bg: {
+    title: 'Избор на място',
+    missing: 'Това събитие го няма',
+    help: 'Адресът на рамката сочи към събитие, което не съществува. Собственикът на сайта може да го поправи.',
+  },
+  en: {
+    title: 'Choose a seat',
+    missing: 'This event does not exist',
+    help: 'The frame address points to an event that does not exist. The site owner can correct it.',
+  },
+}[lang];
+
+const config = { venueId: event?.venueId ?? null, allowed, events: siblings };
+// „<“ в JSON би могло да затвори <script>.
+const json = JSON.stringify(config).replaceAll('<', '\\u003c');
+---
+
+<Base lang={lang} title={event ? `${T.title}: ${event.name[lang]}` : T.missing} path="/embed" noindex bodyClass="embed">
+  <script type="application/json" id="embed-config" is:inline set:html={json} />
+  {/* Преди <SeatPicker>: слушателите трябва да са закачени, когато той стане готов. */}
+  <script>
+    import './boot';
+  </script>
+  {
+    event ? (
+      <main aria-label={T.title}>
+        <SeatPicker variant="embed" lang={lang} venueId={event.venueId} eventId={event.id} />
+      </main>
+    ) : (
+      <main class="missing">
+        <h1>{T.missing}</h1>
+        <p>{T.help}</p>
+      </main>
+    )
+  }
+</Base>
+
+<style is:global>
+  body.embed {
+    height: 100dvh;
+    min-height: 420px;
+    overscroll-behavior: contain;
+  }
+  /* <SeatPicker> запълва каквото му се даде. */
+  body.embed > main {
+    height: 100%;
+  }
+</style>
+<style>
+  .missing {
+    display: grid;
+    align-content: center;
+    gap: 12px;
+    padding: 24px;
+  }
+  .missing h1 {
+    font-size: 2rem;
+  }
+  .missing p {
+    max-width: 46ch;
+    margin: 0;
+    color: var(--soft);
+  }
+</style>

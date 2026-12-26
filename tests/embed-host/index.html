@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="bg">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Външна страница за теста</title>
+    <style>
+      body { margin: 0; font: 16px/1.5 system-ui; }
+      iframe { display: block; width: 100%; height: 640px; border: 0; }
+    </style>
+  </head>
+  <body>
+    <h1>Външна страница за теста</h1>
+    <script>
+      // ?src= е пълният адрес на рамката. Записва всичко, което пристигне; проверките са в теста.
+      const src = new URLSearchParams(location.search).get('src');
+      const frame = document.createElement('iframe');
+      window.received = [];
+      addEventListener('message', (e) => {
+        window.received.push({ origin: e.origin, fromFrame: e.source === frame.contentWindow, data: e.data });
+      });
+      window.send = (data, targetOrigin) => frame.contentWindow.postMessage(data, targetOrigin);
+      frame.title = 'Избор на място';
+      if (src) {
+        frame.src = src;
+        document.body.append(frame);
+      }
+    </script>
+  </body>
+</html>

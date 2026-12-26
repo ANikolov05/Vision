@@ -1,0 +1,32 @@
+---
+import Base from '@/layouts/Base.astro';
+import '@/styles/site.css';
+import { LANGS, localePath } from '@/i18n';
+import { siteText } from '@/i18n/site';
+import SeatRise from '@/site/SeatRise.astro';
+import SiteHeader from '@/site/SiteHeader.astro';
+
+// Хостингът връща един и същ файл за всички адреси, затова страницата е на двата езика.
+---
+
+<Base lang="bg" title={siteText.bg.notFound.title} path="/" noindex>
+  <div class="lost">
+    <SiteHeader lang="bg" path="/" />
+    <main id="main" tabindex="-1" class="wrap">
+      {
+        LANGS.map((lang, i) => {
+          const t = siteText[lang].notFound;
+          const H = i === 0 ? 'h1' : 'h2';
+          return (
+            <section lang={lang}>
+              <H>{t.title}</H>
+              <p>{t.text}</p>
+              <a class={i === 0 ? 'btn' : 'quiet-link'} href={localePath(lang, '/')}>{t.home}</a>
+            </section>
+          );
+        })
+      }
+    </main>
+    <SeatRise />
+  </div>
+</Base>

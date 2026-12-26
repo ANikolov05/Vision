@@ -1,0 +1,215 @@
+---
+import Base from '@/layouts/Base.astro';
+import SeatPicker from '@/ui/SeatPicker.astro';
+import '@/styles/site.css';
+import { site } from '@/config/site';
+import { formatMoney, formatNumber, localePath, type Lang } from '@/i18n';
+import { siteText } from '@/i18n/site';
+import ContactForm from './ContactForm.astro';
+import HallPlan from './HallPlan.astro';
+import MeasuredPlan from './MeasuredPlan.astro';
+import PricePlan from './PricePlan.astro';
+import SeatRise from './SeatRise.astro';
+import SiteFooter from './SiteFooter.astro';
+import SiteHeader from './SiteHeader.astro';
+import ViewPlan from './ViewPlan.astro';
+import { aboutSeats, countSeats } from './plan';
+import { showcase } from './showcase';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = siteText[lang];
+
+const hero = showcase.find((v) => v.venue.id === site.heroVenue);
+if (!hero) throw new Error(`Няма зала ${site.heroVenue} за началната страница`);
+const plan = hero.plans.find((p) => p.event.id === site.heroEvent) ?? hero.plans[0]!;
+
+// По един чертеж за всяка различна подредба на терена, не за всяко събитие.
+const layoutKey = (p: typeof plan) => (p.event.mode === 'ring' ? 'ring' : p.event.layout);
+const layouts = hero.plans.filter((p, i, all) => all.findIndex((x) => layoutKey(x) === layoutKey(p)) === i);
+
+const { approximate } = hero.venue;
+const openSeats = plan.sectors.filter((s) => s.open && s.sector.numbered);
+const categories = plan.event.categories.map((c) => ({
+  ...c,
+  seats: openSeats.filter((s) => s.category?.id === c.id).reduce((n, s) => n + s.sector.count, 0),
+}));
+---
+
+<Base lang={lang} title={t.title} description={t.description} path="/">
+  <SiteHeader lang={lang} path="/" nav />
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-text">
+        <h1 id="hero-title">{t.hero.h1}</h1>
+        <p class="hero-lead">{t.hero.lead}</p>
+        <div class="hero-actions">
+          <a class="btn" href="#contact">{t.hero.cta}</a>
+          <a class="quiet-link" href={localePath(lang, `/demo/${site.heroVenue}`)}>{t.hero.full}</a>
+        </div>
+      </div>
+      <div class="hero-picker" role="group" aria-label={t.hero.pickerLabel}>
+        <SeatPicker variant="hero" venueId={site.heroVenue} eventId={site.heroEvent} lang={lang} />
+      </div>
+    </section>
+
+    <SeatRise />
+
+    <div class="house">
+      <section class="wrap block" id="why" aria-labelledby="hall-title">
+        <div class="intro">
+          <h2 id="hall-title">{t.hall.title}</h2>
+          <p class="lead">{t.hall.lead}</p>
+        </div>
+        <figure class="layouts">
+          <ul>
+            {
+              layouts.map((p) => (
+                <li>
+                  <HallPlan plan={p} class="plan-small" fill={(s) => (s.open && s.sector.def.tier === 'floor' ? 'var(--primary)' : undefined)} />
+                  <span>{p.event.name[lang]}</span>
+                </li>
+              ))
+            }
+          </ul>
+          <figcaption>{t.hall.caption(hero.venue.name[lang])}</figcaption>
+        </figure>
+        <dl class="points points-row">
+          {t.hall.points.map(([term, text]) => <div><dt>{term}</dt><dd>{text}</dd></div>)}
+        </dl>
+      </section>
+
+      <section class="wrap block organiser" aria-labelledby="organiser-title">
+        <div class="intro">
+          <h2 id="organiser-title">{t.organiser.title}</h2>
+          <p class="lead">{t.organiser.lead}</p>
+        </div>
+        <div class="organiser-plan">
+          <p class="note"><strong>{t.organiser.sample[0]}</strong> {t.organiser.sample[1]}</p>
+          <PricePlan plan={plan} lang={lang} label={t.organiser.plan(hero.venue.name[lang])} />
+        </div>
+        <div class="organiser-side">
+          <table class="prices">
+            <caption>
+              {t.organiser.caption(plan.event.name[lang], formatNumber(aboutSeats(hero.venue, openSeats.reduce((n, s) => n + s.sector.count, 0)), lang), approximate)}
+            </caption>
+            <thead>
+              <tr><th scope="col">{t.organiser.category}</th><th scope="col">{t.organiser.price}</th><th scope="col">{t.organiser.seats(approximate)}</th></tr>
+            </thead>
+            <tbody>
+              {
+                categories.map((c) => (
+                  <tr>
+                    <th scope="row"><i style={`background:${c.color}`} />{c.label[lang]}</th>
+                    <td>{formatMoney(c.amountCents, lang, plan.event.currency)}</td>
+                    <td>{formatNumber(aboutSeats(hero.venue, c.seats, 10), lang)}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+          <dl class="points">
+            {t.organiser.points.map(([term, text]) => <div><dt>{term}</dt><dd>{text}</dd></div>)}
+          </dl>
+        </div>
+      </section>
+
+      <section class="wrap block" aria-labelledby="spectator-title">
+        <div class="intro">
+          <h2 id="spectator-title">{t.spectator.title}</h2>
+          <p class="lead">{t.spectator.lead}</p>
+        </div>
+        <ViewPlan plan={plan} lang={lang} />
+        <dl class="points points-row">
+          {t.spectator.points.map(([term, text]) => <div><dt>{term}</dt><dd>{text}</dd></div>)}
+        </dl>
+      </section>
+
+      <section class="wrap block" id="how" aria-labelledby="how-title">
+        <div class="intro">
+          <h2 id="how-title">{t.how.title}</h2>
+          <p class="lead">{t.how.lead}</p>
+        </div>
+        <ol class="steps">
+          {
+            t.how.steps.map((s) => (
+              <li class={`step-${s.state}`}>
+                <h3>{s.title}</h3>
+                <p>{s.text}</p>
+                <p class="step-state">{t.how.states[s.state]}</p>
+              </li>
+            ))
+          }
+        </ol>
+      </section>
+
+      <section class="wrap block needs" aria-labelledby="needs-title">
+        <div>
+          <h2 id="needs-title">{t.needs.title}</h2>
+          <p class="lead">{t.needs.lead}</p>
+          <dl class="need-list">
+            {t.needs.items.map(([term, text]) => <div><dt>{term}</dt><dd>{text}</dd></div>)}
+          </dl>
+        </div>
+        <MeasuredPlan plan={plan} lang={lang} />
+      </section>
+
+      <section class="wrap block" id="halls" aria-labelledby="halls-title">
+        <div class="intro">
+          <h2 id="halls-title">{t.halls.title}</h2>
+          <p class="lead">{t.halls.lead}</p>
+        </div>
+        <ul class="halls">
+          {
+            showcase.map(({ venue, plans }) => (
+              <li>
+                <HallPlan plan={plans[0]!} class="plan-hall" fill={(s) => s.category?.color} />
+                <div>
+                  <h3>{venue.name[lang]}{venue.city && `, ${venue.city[lang]}`}</h3>
+                  <p>{venue.fictional ? t.halls.fictional : t.halls.unofficial}</p>
+                  <p class="hall-facts">
+                    {t.halls.facts(
+                      plans[0]!.event.name[lang],
+                      plans[0]!.sectors.length,
+                      formatNumber(aboutSeats(venue, countSeats(plans[0]!)), lang),
+                      venue.approximate,
+                      plans.slice(1).map((p) => p.event.name[lang]),
+                    )}
+                  </p>
+                  <a class="btn btn-line" href={localePath(lang, `/demo/${venue.id}`)}>{t.halls.open(venue.name[lang])}</a>
+                </div>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+
+      <section class="wrap block faq" id="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">{t.faq.title}</h2>
+        <div>
+          {
+            t.faq.items.map(([q, a]) => (
+              <details>
+                <summary>{q}</summary>
+                <p>{a}</p>
+              </details>
+            ))
+          }
+        </div>
+      </section>
+
+      <section class="contact" id="contact" aria-labelledby="contact-title">
+        <div class="wrap contact-grid">
+          <div>
+            <h2 id="contact-title">{t.contact.title}</h2>
+            <p class="lead">{t.contact.lead}</p>
+          </div>
+          <div><ContactForm lang={lang} /></div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <SiteFooter lang={lang} />
+</Base>

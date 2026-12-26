@@ -1,0 +1,63 @@
+---
+import type { Pt } from '@/schema';
+import { formatNumber, type Lang } from '@/i18n';
+import { siteText } from '@/i18n/site';
+import HallPlan from './HallPlan.astro';
+import type { Plan } from './plan';
+
+interface Props {
+  plan: Plan;
+  lang: Lang;
+}
+const { plan, lang } = Astro.props;
+const t = siteText[lang].needs;
+const { venue, bounds, project } = plan;
+const metres = (n: number) => `${formatNumber(n, lang, Number.isInteger(n) ? 0 : 1)}\u00a0${lang === 'bg' ? 'м' : 'm'}`;
+
+// Размерите на терена, изнесени под и вляво от залата.
+const [cx, cz] = venue.floor.center;
+const corners = ([[-1, -1], [1, 1]] as Pt[]).map(([sx, sz]) =>
+  project([cx + (sx * venue.floor.width) / 2, cz + (sz * venue.floor.depth) / 2]),
+);
+const xs = corners.map((p) => p[0]).sort((a, b) => a - b) as [number, number];
+const ys = corners.map((p) => p[1]).sort((a, b) => a - b) as [number, number];
+const below = bounds.y + bounds.h + 70;
+const beside = bounds.x - 70;
+const across = Math.round((xs[1] - xs[0]) / 20);
+const along = Math.round((ys[1] - ys[0]) / 20);
+
+// Секторът с най-много места показва какво се записва за всеки сектор. Първо от трибуните; зала само с
+// партер също има такъв, а при изцяло правостоящо събитие няма.
+const numbered = plan.sectors.filter((s) => s.sector.numbered).sort((a, b) => b.sector.count - a.sector.count);
+const sample = numbered.find((s) => s.sector.def.tier !== 'floor') ?? numbered[0];
+const shape = sample?.sector.def.shape;
+const source = venue.approximate ? venue.sourceNote?.[lang] : undefined;
+---
+
+<figure class="measured">
+  <HallPlan plan={plan} label={t.plan} seats pad={150} fill={(s) => (s === sample ? 'var(--mark)' : undefined)}>
+    <g class="dim">
+      <path d={`M${xs[0]} ${below}H${xs[1]}M${xs[0]} ${below - 22}v44M${xs[1]} ${below - 22}v44`}></path>
+      <path class="dim-lead" d={`M${xs[0]} ${ys[1]}V${below}M${xs[1]} ${ys[1]}V${below}`}></path>
+      <path d={`M${beside} ${ys[0]}V${ys[1]}M${beside - 22} ${ys[0]}h44M${beside - 22} ${ys[1]}h44`}></path>
+      <path class="dim-lead" d={`M${xs[0]} ${ys[0]}H${beside}M${xs[0]} ${ys[1]}H${beside}`}></path>
+      <text x={(xs[0] + xs[1]) / 2} y={below + 68}>{metres(across)}</text>
+      <text transform={`translate(${beside - 20} ${(ys[0] + ys[1]) / 2}) rotate(-90)`}>{metres(along)}</text>
+    </g>
+  </HallPlan>
+  {
+    (sample || source) && (
+      <figcaption>
+        {sample && shape?.kind === 'seats' && (
+          <>
+            <strong>{t.sector(sample.id)}</strong>
+            <span>{t.rows(sample.sector.rows.length)}</span>
+            <span>{t.pitch(formatNumber(shape.seatPitch, lang, 2))}</span>
+            {sample.sector.def.rise > 0 && <span>{t.rise(formatNumber(sample.sector.def.rise, lang, 2))}</span>}
+          </>
+        )}
+        {source && <em>{source}</em>}
+      </figcaption>
+    )
+  }
+</figure>

@@ -1,0 +1,38 @@
+---
+import { site } from '@/config/site';
+import { localePath, type Lang } from '@/i18n';
+import { siteText } from '@/i18n/site';
+
+interface Props {
+  lang: Lang;
+  /** Път без езиков префикс: превключвателят остава на същата страница. */
+  path: string;
+  nav?: boolean;
+}
+const { lang, path, nav = false } = Astro.props;
+const t = siteText[lang];
+const other: Lang = lang === 'bg' ? 'en' : 'bg';
+---
+
+<a class="skip" href="#main">{t.skip}</a>
+<header class="site-header">
+  <a class="brand" href={localePath(lang, '/')} translate="no">
+    <svg viewBox="0 0 32 20" width="32" height="20" aria-hidden="true">
+      <path d="M0 20 8 2h16l8 18z" fill="var(--primary)"></path>
+      <circle cx="16" cy="15" r="3" fill="var(--bg)"></circle>
+    </svg>
+    {lang === 'bg' ? site.name : site.nameEn}
+  </a>
+  {
+    nav && (
+      <nav class="site-nav" aria-label={t.navLabel}>
+        <a href="#why">{t.nav.why}</a>
+        <a href="#how">{t.nav.how}</a>
+        <a href="#halls">{t.nav.halls}</a>
+        <a href="#faq">{t.nav.faq}</a>
+        <a href="#contact">{t.nav.contact}</a>
+      </nav>
+    )
+  }
+  <a class="lang" href={localePath(other, path)} hreflang={other} lang={other}>{t.otherLang}</a>
+</header>

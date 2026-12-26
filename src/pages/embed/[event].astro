@@ -1,0 +1,11 @@
+---
+import EmbedPage from '@/embed/EmbedPage.astro';
+import { prepareEmbed } from '@/embed/server';
+
+// Разрешените адреси се четат от средата при всяка заявка, не при build.
+export const prerender = false;
+
+const embed = prepareEmbed(Astro.params.event, Astro.url, Astro.response);
+---
+
+<EmbedPage lang="bg" embed={embed} />

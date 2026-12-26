@@ -1,0 +1,1425 @@
+{
+  "id": "arena-8888",
+  "name": {
+    "bg": "Арена 8888",
+    "en": "Arena 8888"
+  },
+  "city": {
+    "bg": "София",
+    "en": "Sofia"
+  },
+  "units": "m",
+  "floor": {
+    "center": [0, 0],
+    "width": 78,
+    "depth": 52
+  },
+  "courtAxis": "x",
+  "shell": {
+    "front": [
+      [-26.375, -25.5],
+      [25.125, -25.5],
+      [38.375, -11],
+      [38.375, 11],
+      [25.125, 25.5],
+      [-26.375, 25.5],
+      [-38.375, 11],
+      [-38.375, -11]
+    ],
+    "back": [
+      [-31.375, -35.125],
+      [31.375, -35.125],
+      [50.125, -15.375],
+      [50.125, 15.375],
+      [31.375, 35.125],
+      [-31.375, 35.125],
+      [-50.125, 15.375],
+      [-50.125, -15.375]
+    ],
+    "outer": [
+      [-32.375, -42.75],
+      [32.375, -42.75],
+      [51.875, -16.5],
+      [51.875, 16.5],
+      [32.375, 42.75],
+      [-32.375, 42.75],
+      [-51.875, 16.5],
+      [-51.875, -16.5]
+    ],
+    "frontWall": 4.6,
+    "concourse": 10.2,
+    "roof": 23,
+    "rim": [
+      18.5,
+      18.5,
+      12,
+      12,
+      18.5,
+      18.5,
+      12,
+      12
+    ],
+    "flare": 1.13
+  },
+  "stage": {
+    "center": [-27.3, 0],
+    "facing": "+x",
+    "width": 23.7,
+    "depth": 15.4,
+    "height": 1.8,
+    "focusHeight": 6,
+    "trussHeight": 15,
+    "fohDistance": 34.6,
+    "screens": [
+      {
+        "width": 20,
+        "height": 9.6,
+        "at": [0, 7.6, 14],
+        "turn": 0
+      },
+      {
+        "width": 6.4,
+        "height": 8,
+        "at": [-19, 8.2, 2.4],
+        "turn": 20
+      },
+      {
+        "width": 6.4,
+        "height": 8,
+        "at": [19, 8.2, 2.4],
+        "turn": -20
+      }
+    ]
+  },
+  "exterior": {
+    "cityLights": 2600,
+    "roadX": -96
+  },
+  "stands": [
+    {
+      "id": "A",
+      "name": {
+        "bg": "Трибуна A",
+        "en": "Stand A"
+      }
+    },
+    {
+      "id": "B",
+      "name": {
+        "bg": "Трибуна B",
+        "en": "Stand B"
+      }
+    },
+    {
+      "id": "C",
+      "name": {
+        "bg": "Трибуна C",
+        "en": "Stand C"
+      }
+    },
+    {
+      "id": "D",
+      "name": {
+        "bg": "Трибуна D",
+        "en": "Stand D"
+      }
+    },
+    {
+      "id": "floor",
+      "name": {
+        "bg": "Терен",
+        "en": "Floor"
+      }
+    }
+  ],
+  "sectors": [
+    {
+      "id": "A.1.1",
+      "stand": "A",
+      "tier": "lower",
+      "priceGroup": "lower-side",
+      "baseHeight": 0.5,
+      "rise": 0.38,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-26.25, 18.125],
+          [-22.5, 18.125],
+          [-22.5, 25],
+          [-26.25, 25]
+        ],
+        "rows": 8
+      },
+      "approximate": true
+    },
+    {
+      "id": "A.2.1",
+      "stand": "A",
+      "tier": "middle",
+      "priceGroup": "middle-side",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-26.125, 25.875],
+          [-22.625, 25.875],
+          [-22.625, 35.125],
+          [-31.125, 35.125]
+        ],
+        "rows": 11
+      },
+      "approximate": true
+    },
+    {
+      "id": "A.3.1",
+      "stand": "A",
+      "tier": "upper",
+      "priceGroup": "upper-side",
+      "baseHeight": 12,
+      "rise": 0.56,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-31.75, 36.25],
+          [-22.625, 36.25],
+          [-22.625, 42.125],
+          [-31.75, 42.125]
+        ],
+        "rows": 7
+      },
+      "ledFascia": true,
+      "approximate": true
+    },
+    {
+      "id": "A.1.2",
+      "stand": "A",
+      "tier": "lower",
+      "priceGroup": "lower-side",
+      "baseHeight": 0.5,
+      "rise": 0.38,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-21.875, 18.125],
+          [-11.75, 18.125],
+          [-11.75, 25],
+          [-21.875, 25]
+        ],
+        "rows": 8
+      },
+      "approximate": true
+    },
+    {
+      "id": "A.2.2",
+      "stand": "A",
+      "tier": "middle",
+      "priceGroup": "middle-side",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-21.875, 25.875],
+          [-11.75, 25.875],
+          [-11.75, 35.125],
+          [-21.875, 35.125]
+        ],
+        "rows": 11,
+        "notchRows": 4
+      },
+      "approximate": true
+    },
+    {
+      "id": "A.3.2",
+      "stand": "A",
+      "tier": "upper",
+      "priceGroup": "upper-side",
+      "baseHeight": 12,
+      "rise": 0.56,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-21.875, 36.25],
+          [-11.75, 36.25],
+          [-11.75, 42.125],
+          [-21.875, 42.125]
+        ],
+        "rows": 7
+      },
+      "ledFascia": true,
+      "approximate": true
+    },
+    {
+      "id": "A.1.3",
+      "stand": "A",
+      "tier": "lower",
+      "priceGroup": "lower-side",
+      "baseHeight": 0.5,
+      "rise": 0.38,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-11.125, 18.125],
+          [-1, 18.125],
+          [-1, 25],
+          [-11.125, 25]
+        ],
+        "rows": 8
+      },
+      "approximate": true
+    },
+    {
+      "id": "A.2.3",
+      "stand": "A",
+      "tier": "middle",
+      "priceGroup": "middle-side",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-11.125, 25.875],
+          [-1, 25.875],
+          [-1, 35.125],
+          [-11.125, 35.125]
+        ],
+        "rows": 11,
+        "notchRows": 4
+      },
+      "approximate": true
+    },
+    {
+      "id": "A.3.3",
+      "stand": "A",
+      "tier": "upper",
+      "priceGroup": "upper-side",
+      "baseHeight": 12,
+      "rise": 0.56,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-11.125, 36.25],
+          [-1, 36.25],
+          [-1, 42.125],
+          [-11.125, 42.125]
+        ],
+        "rows": 7
+      },
+      "ledFascia": true,
+      "approximate": true
+    },
+    {
+      "id": "A.1.4",
+      "stand": "A",
+      "tier": "lower",
+      "priceGroup": "lower-side",
+      "baseHeight": 0.5,
+      "rise": 0.38,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-0.375, 18.125],
+          [9.75, 18.125],
+          [9.75, 25],
+          [-0.375, 25]
+        ],
+        "rows": 8
+      },
+      "approximate": true
+    },
+    {
+      "id": "A.2.4",
+      "stand": "A",
+      "tier": "middle",
+      "priceGroup": "middle-side",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-0.375, 25.875],
+          [9.75, 25.875],
+          [9.75, 35.125],
+          [-0.375, 35.125]
+        ],
+        "rows": 11,
+        "notchRows": 4
+      },
+      "approximate": true
+    },
+    {
+      "id": "A.3.4",
+      "stand": "A",
+      "tier": "upper",
+      "priceGroup": "upper-side",
+      "baseHeight": 12,
+      "rise": 0.56,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-0.375, 36.25],
+          [9.75, 36.25],
+          [9.75, 42.125],
+          [-0.375, 42.125]
+        ],
+        "rows": 7
+      },
+      "ledFascia": true,
+      "approximate": true
+    },
+    {
+      "id": "A.1.5",
+      "stand": "A",
+      "tier": "lower",
+      "priceGroup": "lower-side",
+      "baseHeight": 0.5,
+      "rise": 0.38,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [10.5, 18.125],
+          [20.5, 18.125],
+          [20.5, 25],
+          [10.5, 25]
+        ],
+        "rows": 8
+      },
+      "approximate": true
+    },
+    {
+      "id": "A.2.5",
+      "stand": "A",
+      "tier": "middle",
+      "priceGroup": "middle-side",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [10.5, 25.875],
+          [20.5, 25.875],
+          [20.5, 35.125],
+          [10.5, 35.125]
+        ],
+        "rows": 11,
+        "notchRows": 4
+      },
+      "approximate": true
+    },
+    {
+      "id": "A.3.5",
+      "stand": "A",
+      "tier": "upper",
+      "priceGroup": "upper-side",
+      "baseHeight": 12,
+      "rise": 0.56,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [10.5, 36.25],
+          [20.5, 36.25],
+          [20.5, 42.125],
+          [10.5, 42.125]
+        ],
+        "rows": 7
+      },
+      "ledFascia": true,
+      "approximate": true
+    },
+    {
+      "id": "A.1.6",
+      "stand": "A",
+      "tier": "lower",
+      "priceGroup": "lower-side",
+      "baseHeight": 0.5,
+      "rise": 0.38,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [21.125, 18.125],
+          [24.75, 18.125],
+          [24.75, 25],
+          [21.125, 25]
+        ],
+        "rows": 8
+      },
+      "approximate": true
+    },
+    {
+      "id": "A.2.6",
+      "stand": "A",
+      "tier": "middle",
+      "priceGroup": "middle-side",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [21.125, 25.875],
+          [25, 25.875],
+          [31.125, 35.125],
+          [21.125, 35.125]
+        ],
+        "rows": 11
+      },
+      "approximate": true
+    },
+    {
+      "id": "A.3.6",
+      "stand": "A",
+      "tier": "upper",
+      "priceGroup": "upper-side",
+      "baseHeight": 12,
+      "rise": 0.56,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [21.125, 36.25],
+          [31.125, 36.25],
+          [31.125, 42.125],
+          [21.125, 42.125]
+        ],
+        "rows": 7
+      },
+      "ledFascia": true,
+      "approximate": true
+    },
+    {
+      "id": "C.1.6",
+      "stand": "C",
+      "tier": "lower",
+      "priceGroup": "lower-side",
+      "baseHeight": 0.5,
+      "rise": 0.38,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-22.5, -18.125],
+          [-26.25, -18.125],
+          [-26.25, -25],
+          [-22.5, -25]
+        ],
+        "rows": 8
+      },
+      "approximate": true
+    },
+    {
+      "id": "C.2.6",
+      "stand": "C",
+      "tier": "middle",
+      "priceGroup": "middle-side",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-22.625, -25.875],
+          [-26.125, -25.875],
+          [-31.125, -35.125],
+          [-22.625, -35.125]
+        ],
+        "rows": 11
+      },
+      "approximate": true
+    },
+    {
+      "id": "C.3.6",
+      "stand": "C",
+      "tier": "upper",
+      "priceGroup": "upper-side",
+      "baseHeight": 12,
+      "rise": 0.56,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-22.625, -36.25],
+          [-31.75, -36.25],
+          [-31.75, -42.125],
+          [-22.625, -42.125]
+        ],
+        "rows": 7
+      },
+      "ledFascia": true,
+      "approximate": true
+    },
+    {
+      "id": "C.1.5",
+      "stand": "C",
+      "tier": "lower",
+      "priceGroup": "lower-side",
+      "baseHeight": 0.5,
+      "rise": 0.38,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-11.75, -18.125],
+          [-21.875, -18.125],
+          [-21.875, -25],
+          [-11.75, -25]
+        ],
+        "rows": 8
+      },
+      "approximate": true
+    },
+    {
+      "id": "C.2.5",
+      "stand": "C",
+      "tier": "middle",
+      "priceGroup": "middle-side",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-11.75, -25.875],
+          [-21.875, -25.875],
+          [-21.875, -35.125],
+          [-11.75, -35.125]
+        ],
+        "rows": 11,
+        "notchRows": 4
+      },
+      "approximate": true
+    },
+    {
+      "id": "C.3.5",
+      "stand": "C",
+      "tier": "upper",
+      "priceGroup": "upper-side",
+      "baseHeight": 12,
+      "rise": 0.56,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-11.75, -36.25],
+          [-21.875, -36.25],
+          [-21.875, -42.125],
+          [-11.75, -42.125]
+        ],
+        "rows": 7
+      },
+      "ledFascia": true,
+      "approximate": true
+    },
+    {
+      "id": "C.1.4",
+      "stand": "C",
+      "tier": "lower",
+      "priceGroup": "lower-side",
+      "baseHeight": 0.5,
+      "rise": 0.38,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-1, -18.125],
+          [-11.125, -18.125],
+          [-11.125, -25],
+          [-1, -25]
+        ],
+        "rows": 8
+      },
+      "approximate": true
+    },
+    {
+      "id": "C.2.4",
+      "stand": "C",
+      "tier": "middle",
+      "priceGroup": "middle-side",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-1, -25.875],
+          [-11.125, -25.875],
+          [-11.125, -35.125],
+          [-1, -35.125]
+        ],
+        "rows": 11,
+        "notchRows": 4
+      },
+      "approximate": true
+    },
+    {
+      "id": "C.3.4",
+      "stand": "C",
+      "tier": "upper",
+      "priceGroup": "upper-side",
+      "baseHeight": 12,
+      "rise": 0.56,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-1, -36.25],
+          [-11.125, -36.25],
+          [-11.125, -42.125],
+          [-1, -42.125]
+        ],
+        "rows": 7
+      },
+      "ledFascia": true,
+      "approximate": true
+    },
+    {
+      "id": "C.1.3",
+      "stand": "C",
+      "tier": "lower",
+      "priceGroup": "lower-side",
+      "baseHeight": 0.5,
+      "rise": 0.38,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [9.75, -18.125],
+          [-0.375, -18.125],
+          [-0.375, -25],
+          [9.75, -25]
+        ],
+        "rows": 8
+      },
+      "approximate": true
+    },
+    {
+      "id": "C.2.3",
+      "stand": "C",
+      "tier": "middle",
+      "priceGroup": "middle-side",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [9.75, -25.875],
+          [-0.375, -25.875],
+          [-0.375, -35.125],
+          [9.75, -35.125]
+        ],
+        "rows": 11,
+        "notchRows": 4
+      },
+      "approximate": true
+    },
+    {
+      "id": "C.3.3",
+      "stand": "C",
+      "tier": "upper",
+      "priceGroup": "upper-side",
+      "baseHeight": 12,
+      "rise": 0.56,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [9.75, -36.25],
+          [-0.375, -36.25],
+          [-0.375, -42.125],
+          [9.75, -42.125]
+        ],
+        "rows": 7
+      },
+      "ledFascia": true,
+      "approximate": true
+    },
+    {
+      "id": "C.1.2",
+      "stand": "C",
+      "tier": "lower",
+      "priceGroup": "lower-side",
+      "baseHeight": 0.5,
+      "rise": 0.38,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [20.5, -18.125],
+          [10.5, -18.125],
+          [10.5, -25],
+          [20.5, -25]
+        ],
+        "rows": 8
+      },
+      "approximate": true
+    },
+    {
+      "id": "C.2.2",
+      "stand": "C",
+      "tier": "middle",
+      "priceGroup": "middle-side",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [20.5, -25.875],
+          [10.5, -25.875],
+          [10.5, -35.125],
+          [20.5, -35.125]
+        ],
+        "rows": 11,
+        "notchRows": 4
+      },
+      "approximate": true
+    },
+    {
+      "id": "C.3.2",
+      "stand": "C",
+      "tier": "upper",
+      "priceGroup": "upper-side",
+      "baseHeight": 12,
+      "rise": 0.56,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [20.5, -36.25],
+          [10.5, -36.25],
+          [10.5, -42.125],
+          [20.5, -42.125]
+        ],
+        "rows": 7
+      },
+      "ledFascia": true,
+      "approximate": true
+    },
+    {
+      "id": "C.1.1",
+      "stand": "C",
+      "tier": "lower",
+      "priceGroup": "lower-side",
+      "baseHeight": 0.5,
+      "rise": 0.38,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [24.75, -18.125],
+          [21.125, -18.125],
+          [21.125, -25],
+          [24.75, -25]
+        ],
+        "rows": 8
+      },
+      "approximate": true
+    },
+    {
+      "id": "C.2.1",
+      "stand": "C",
+      "tier": "middle",
+      "priceGroup": "middle-side",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [25, -25.875],
+          [21.125, -25.875],
+          [21.125, -35.125],
+          [31.125, -35.125]
+        ],
+        "rows": 11
+      },
+      "approximate": true
+    },
+    {
+      "id": "C.3.1",
+      "stand": "C",
+      "tier": "upper",
+      "priceGroup": "upper-side",
+      "baseHeight": 12,
+      "rise": 0.56,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [31.125, -36.25],
+          [21.125, -36.25],
+          [21.125, -42.125],
+          [31.125, -42.125]
+        ],
+        "rows": 7
+      },
+      "ledFascia": true,
+      "approximate": true
+    },
+    {
+      "id": "B.1.1",
+      "stand": "B",
+      "tier": "lower",
+      "priceGroup": "lower-end",
+      "baseHeight": 0.5,
+      "rise": 0.27,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [24.625, 7.25],
+          [24.625, 11.25],
+          [36.375, 11.25],
+          [36.375, 7.25]
+        ],
+        "rows": 13
+      },
+      "approximate": true
+    },
+    {
+      "id": "B.1.2",
+      "stand": "B",
+      "tier": "lower",
+      "priceGroup": "lower-end",
+      "baseHeight": 0.5,
+      "rise": 0.27,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [24.625, 0.125],
+          [24.625, 7],
+          [36.375, 7],
+          [36.375, 0.125]
+        ],
+        "rows": 13
+      },
+      "approximate": true
+    },
+    {
+      "id": "B.1.3",
+      "stand": "B",
+      "tier": "lower",
+      "priceGroup": "lower-end",
+      "baseHeight": 0.5,
+      "rise": 0.27,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [24.625, -7],
+          [24.625, -0.125],
+          [36.375, -0.125],
+          [36.375, -7]
+        ],
+        "rows": 13
+      },
+      "approximate": true
+    },
+    {
+      "id": "B.1.4",
+      "stand": "B",
+      "tier": "lower",
+      "priceGroup": "lower-end",
+      "baseHeight": 0.5,
+      "rise": 0.27,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [24.625, -11.25],
+          [24.625, -7.25],
+          [36.375, -7.25],
+          [36.375, -11.25]
+        ],
+        "rows": 13
+      },
+      "approximate": true
+    },
+    {
+      "id": "B.2.8",
+      "stand": "B",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [25.5, -23.625],
+          [31.875, -17.25],
+          [40.375, -24.5],
+          [31.625, -33.25]
+        ],
+        "rows": 13,
+        "notchRows": 3
+      },
+      "approximate": true
+    },
+    {
+      "id": "B.2.7",
+      "stand": "B",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [32.125, -17],
+          [38.25, -11.25],
+          [49.375, -16],
+          [40.75, -24.125]
+        ],
+        "rows": 13
+      },
+      "approximate": true
+    },
+    {
+      "id": "B.2.4",
+      "stand": "B",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [38.625, -10.5],
+          [38.625, -8.125],
+          [50, -8.125],
+          [50, -15]
+        ],
+        "rows": 13
+      },
+      "approximate": true
+    },
+    {
+      "id": "B.2.3",
+      "stand": "B",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [38.625, -7.5],
+          [38.625, -0.375],
+          [50, -0.375],
+          [50, -7.5]
+        ],
+        "rows": 13,
+        "notchRows": 3
+      },
+      "approximate": true
+    },
+    {
+      "id": "B.2.2",
+      "stand": "B",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [38.625, 0.375],
+          [38.625, 7.5],
+          [50, 7.5],
+          [50, 0.375]
+        ],
+        "rows": 13,
+        "notchRows": 3
+      },
+      "approximate": true
+    },
+    {
+      "id": "B.2.1",
+      "stand": "B",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [38.625, 8.125],
+          [38.625, 10.5],
+          [50, 15],
+          [50, 8.125]
+        ],
+        "rows": 13
+      },
+      "approximate": true
+    },
+    {
+      "id": "B.2.6",
+      "stand": "B",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [38.25, 11.25],
+          [32.125, 17],
+          [40.75, 24.125],
+          [49.375, 16]
+        ],
+        "rows": 13
+      },
+      "approximate": true
+    },
+    {
+      "id": "B.2.5",
+      "stand": "B",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [31.875, 17.25],
+          [25.5, 23.625],
+          [31.625, 33.25],
+          [40.375, 24.5]
+        ],
+        "rows": 13,
+        "notchRows": 3
+      },
+      "approximate": true
+    },
+    {
+      "id": "D.2.5",
+      "stand": "D",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-31.875, -17.25],
+          [-25.5, -23.625],
+          [-31.625, -33.25],
+          [-40.375, -24.5]
+        ],
+        "rows": 13,
+        "notchRows": 3
+      },
+      "approximate": true
+    },
+    {
+      "id": "D.2.6",
+      "stand": "D",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-38.25, -11.25],
+          [-32.125, -17],
+          [-40.75, -24.125],
+          [-49.375, -16]
+        ],
+        "rows": 13
+      },
+      "approximate": true
+    },
+    {
+      "id": "D.2.1",
+      "stand": "D",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-38.625, -8.125],
+          [-38.625, -10.5],
+          [-50, -15],
+          [-50, -8.125]
+        ],
+        "rows": 13
+      },
+      "approximate": true
+    },
+    {
+      "id": "D.2.2",
+      "stand": "D",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-38.625, -0.375],
+          [-38.625, -7.5],
+          [-50, -7.5],
+          [-50, -0.375]
+        ],
+        "rows": 13,
+        "notchRows": 3
+      },
+      "approximate": true
+    },
+    {
+      "id": "D.2.3",
+      "stand": "D",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-38.625, 7.5],
+          [-38.625, 0.375],
+          [-50, 0.375],
+          [-50, 7.5]
+        ],
+        "rows": 13,
+        "notchRows": 3
+      },
+      "approximate": true
+    },
+    {
+      "id": "D.2.4",
+      "stand": "D",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-38.625, 10.5],
+          [-38.625, 8.125],
+          [-50, 8.125],
+          [-50, 15]
+        ],
+        "rows": 13
+      },
+      "approximate": true
+    },
+    {
+      "id": "D.2.7",
+      "stand": "D",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-32.125, 17],
+          [-38.25, 11.25],
+          [-49.375, 16],
+          [-40.75, 24.125]
+        ],
+        "rows": 13
+      },
+      "approximate": true
+    },
+    {
+      "id": "D.2.8",
+      "stand": "D",
+      "tier": "middle",
+      "priceGroup": "middle-end",
+      "baseHeight": 4.6,
+      "rise": 0.46,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-25.5, 23.625],
+          [-31.875, 17.25],
+          [-40.375, 24.5],
+          [-31.625, 33.25]
+        ],
+        "rows": 13,
+        "notchRows": 3
+      },
+      "approximate": true
+    },
+    {
+      "id": "D.0.3",
+      "stand": "floor",
+      "tier": "floor",
+      "priceGroup": "floor-front",
+      "layouts": [
+        "seated"
+      ],
+      "approximate": true,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-16.9, -13.2],
+          [-16.9, -7.5],
+          [-3.1, -7.5],
+          [-3.1, -13.2]
+        ],
+        "rows": 15,
+        "rowInset": 0.05
+      }
+    },
+    {
+      "id": "D.0.2",
+      "stand": "floor",
+      "tier": "floor",
+      "priceGroup": "floor-front",
+      "layouts": [
+        "seated"
+      ],
+      "approximate": true,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-16.9, -5.4],
+          [-16.9, 5.4],
+          [-3.1, 5.4],
+          [-3.1, -5.4]
+        ],
+        "rows": 15,
+        "rowInset": 0.05
+      }
+    },
+    {
+      "id": "D.0.1",
+      "stand": "floor",
+      "tier": "floor",
+      "priceGroup": "floor-front",
+      "layouts": [
+        "seated"
+      ],
+      "approximate": true,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-16.9, 7.5],
+          [-16.9, 13.2],
+          [-3.1, 13.2],
+          [-3.1, 7.5]
+        ],
+        "rows": 15,
+        "rowInset": 0.05
+      }
+    },
+    {
+      "id": "E.0.3",
+      "stand": "floor",
+      "tier": "floor",
+      "priceGroup": "floor",
+      "layouts": [
+        "seated"
+      ],
+      "approximate": true,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-1.9, -13.2],
+          [-1.9, -7.5],
+          [11.9, -7.5],
+          [11.9, -13.2]
+        ],
+        "rows": 15,
+        "rowInset": 0.05
+      }
+    },
+    {
+      "id": "E.0.2",
+      "stand": "floor",
+      "tier": "floor",
+      "priceGroup": "floor",
+      "layouts": [
+        "seated"
+      ],
+      "approximate": true,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-1.9, -5.4],
+          [-1.9, 5.4],
+          [11.9, 5.4],
+          [11.9, -5.4]
+        ],
+        "rows": 15,
+        "rowInset": 0.05
+      }
+    },
+    {
+      "id": "E.0.1",
+      "stand": "floor",
+      "tier": "floor",
+      "priceGroup": "floor",
+      "layouts": [
+        "seated"
+      ],
+      "approximate": true,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [-1.9, 7.5],
+          [-1.9, 13.2],
+          [11.9, 13.2],
+          [11.9, 7.5]
+        ],
+        "rows": 15,
+        "rowInset": 0.05
+      }
+    },
+    {
+      "id": "F.0.2",
+      "stand": "floor",
+      "tier": "floor",
+      "priceGroup": "floor-back",
+      "layouts": [
+        "seated"
+      ],
+      "approximate": true,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [13, -13.2],
+          [13, -6],
+          [21.8, -6],
+          [21.8, -13.2]
+        ],
+        "rows": 9,
+        "rowInset": 0.05
+      }
+    },
+    {
+      "id": "F.0.1",
+      "stand": "floor",
+      "tier": "floor",
+      "priceGroup": "floor-back",
+      "layouts": [
+        "seated"
+      ],
+      "approximate": true,
+      "shape": {
+        "kind": "seats",
+        "points": [
+          [13, 6],
+          [13, 13.2],
+          [21.8, 13.2],
+          [21.8, 6]
+        ],
+        "rows": 9,
+        "rowInset": 0.05
+      }
+    },
+    {
+      "id": "Fan",
+      "stand": "floor",
+      "tier": "floor",
+      "priceGroup": "standing",
+      "layouts": [
+        "standing"
+      ],
+      "approximate": true,
+      "shape": {
+        "kind": "standing",
+        "points": [
+          [-16.9, -13.2],
+          [-16.9, 13.2],
+          [11.9, 13.2],
+          [11.9, -13.2]
+        ],
+        "spacing": 0.8
+      }
+    }
+  ],
+  "theme": {
+    "primary": "#d9122e"
+  },
+  "approximate": true,
+  "sourceNote": {
+    "bg": "Планът е свален от схема на залата. Височините, стъпката между местата и правостоящата зона са наши предположения. Залата не е потвърдила нищо от това.",
+    "en": "The plan was traced from a seating plan. The heights, the seat spacing and the standing zone are our assumptions. The venue has confirmed none of this."
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "id": "primerna-zala-basketball",
+  "venueId": "primerna-zala",
+  "name": {
+    "bg": "Баскетболен мач",
+    "en": "Basketball game"
+  },
+  "mode": "basketball",
+  "layout": "court",
+  "openSectors": "all",
+  "currency": "EUR",
+  "categories": [
+    {
+      "id": "lower-side",
+      "label": {
+        "bg": "Долно ниво, дълга страна",
+        "en": "Lower tier, sideline"
+      },
+      "amountCents": 2600,
+      "color": "#35c9a5"
+    },
+    {
+      "id": "lower-end",
+      "label": {
+        "bg": "Долно ниво, къса страна",
+        "en": "Lower tier, ends"
+      },
+      "amountCents": 1800,
+      "color": "#4d9dff"
+    },
+    {
+      "id": "upper-side",
+      "label": {
+        "bg": "Горно ниво, дълга страна",
+        "en": "Upper tier, sideline"
+      },
+      "amountCents": 1500,
+      "color": "#b58cff"
+    },
+    {
+      "id": "upper-end",
+      "label": {
+        "bg": "Горно ниво, къса страна",
+        "en": "Upper tier, ends"
+      },
+      "amountCents": 900,
+      "color": "#e887c8"
+    }
+  ],
+  "pricing": {
+    "lower-side": "lower-side",
+    "lower-end": "lower-end",
+    "upper-side": "upper-side",
+    "upper-end": "upper-end"
+  },
+  "occupancy": {
+    "provider": "sample",
+    "seed": 4103,
+    "fill": 0.55
+  },
+  "demo": true
+}

@@ -1,0 +1,459 @@
+---
+import Base from '@/layouts/Base.astro';
+import { site } from '@/config/site';
+import { events, eventsFor, venues } from '@/schema/load';
+import { activeSectors, bestInSector, buildSeatMap, seatNumbers } from '@/seatmap';
+import { createProvider } from '@/seats';
+import type { EventConfig } from '@/schema';
+
+/** Две свободни места за всяко събитие, за да има какво да прати `select` още от началото. */
+async function freePair(event: EventConfig) {
+  if (event.occupancy.provider !== 'sample') return null;
+  const map = buildSeatMap(venues.get(event.venueId)!, event.layout);
+  const status = await createProvider(event).load(event, map);
+  for (const s of map.sectors) {
+    const open = event.openSectors === 'all' || event.openSectors.includes(s.id);
+    const seats = open && s.numbered ? bestInSector(map, status, s.index, 2) : null;
+    if (seats) return { sector: s.id, row: s.rows[map.rowOf[seats[0]!]!]!.label, seats: seatNumbers(map, seats) };
+  }
+  return null;
+}
+
+const groups = await Promise.all(
+  [...venues.values()].map(async (v) => ({
+    venue: v,
+    events: await Promise.all(eventsFor(v.id).map(async (e) => ({ event: e, pair: await freePair(e) }))),
+  })),
+);
+const first = events.get(site.heroEvent) ?? [...events.values()][0]!;
+const sectorIds = [
+  ...new Set(eventsFor(first.venueId).flatMap((e) => activeSectors(venues.get(e.venueId)!, e.layout).map((s) => s.id))),
+].sort();
+const pairs = Object.fromEntries(groups.flatMap((g) => g.events.map(({ event, pair }) => [event.id, pair])));
+---
+
+<Base lang="bg" title="Тест на вграждането" path="/embed-test" noindex bodyClass="et" themeColor="#efedf2">
+  <main id="embed-test" data-pairs={JSON.stringify(pairs)}>
+    <header>
+      <a class="home" href="/">{site.name}</a>
+      <h1>Тест на вграждането</h1>
+      <p>
+        Тестова страница: играе ролята на вашия сайт и показва какво си говори той с рамката за избор на място. Демо с
+        примерни данни, цените и заетите места не са истински.
+      </p>
+    </header>
+
+    <section class="stage" aria-labelledby="et-frame">
+      <div class="bar">
+        <h2 id="et-frame">Рамката</h2>
+        <fieldset>
+          <legend class="sr-only">Ширина на рамката</legend>
+          <label><input type="radio" name="width" value="full" checked /><span>Цялата ширина</span></label>
+          <label><input type="radio" name="width" value="390" /><span>Като телефон</span></label>
+        </fieldset>
+      </div>
+      <div class="well">
+        <iframe data-testid="embed-frame" title="Избор на място"></iframe>
+      </div>
+      <p class="addr">Адрес: <code id="et-src"></code></p>
+      <noscript><p>Страницата работи само с включен JavaScript.</p></noscript>
+      <p class="cart" id="et-cart" data-testid="embed-cart" aria-live="polite">
+        Още няма избор. Когато зрителят потвърди места в рамката, те ще се появят тук.
+      </p>
+    </section>
+
+    <div class="side">
+      <section aria-labelledby="et-cmd">
+        <h2 id="et-cmd">Команди към рамката</h2>
+
+        <form id="et-event">
+          <label for="et-event-id">Събитие</label>
+          <select id="et-event-id" name="event" data-testid="embed-event">
+            {
+              groups.map(({ venue, events: list }) => (
+                <optgroup label={venue.name.bg}>
+                  {list.map(({ event: e }) => (
+                    <option value={e.id} selected={e.id === first.id}>
+                      {e.name.bg}
+                    </option>
+                  ))}
+                </optgroup>
+              ))
+            }
+          </select>
+          <div class="row">
+            <button type="submit" data-testid="send-set-event">Изпрати setEvent</button>
+            <button type="button" id="et-reload" data-testid="reload-frame">Зареди рамката наново</button>
+          </div>
+          <p class="hint">setEvent сменя събитието само в същата зала. За друга зала рамката се зарежда наново.</p>
+        </form>
+
+        <form id="et-select">
+          <div class="fields">
+            <label>Сектор <input name="sector" list="et-sectors" required maxlength="64" autocomplete="off" spellcheck="false" /></label>
+            <label>Ред <input name="row" inputmode="numeric" pattern="[0-9]*" autocomplete="off" /></label>
+            <label>Места <input name="seats" pattern="[0-9 ,]*" autocomplete="off" /></label>
+          </div>
+          <datalist id="et-sectors">{sectorIds.map((id) => <option value={id} />)}</datalist>
+          <p class="hint">Местата се делят със запетая. За правостоящи ред и места остават празни.</p>
+          <div class="row">
+            <button type="submit" data-testid="send-select">Изпрати select</button>
+            <button type="button" id="et-clear" data-testid="send-clear">Изпрати clear</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="log" aria-labelledby="et-log">
+        <div class="bar">
+          <h2 id="et-log">Съобщения</h2>
+          <button type="button" id="et-wipe" class="quiet">Изчисти списъка</button>
+        </div>
+        <p class="hint">Най-новите са отгоре. Страницата проверява event.origin и event.source на всяко съобщение.</p>
+        <div class="list" role="log" aria-labelledby="et-log" tabindex="0">
+          <p id="et-empty">Чакам рамката да зареди…</p>
+          <ol id="et-items" data-testid="embed-log"></ol>
+        </div>
+      </section>
+    </div>
+  </main>
+</Base>
+
+<script>
+  import { inbound, parseOutbound } from '@/embed/protocol';
+  import type { InboundMap, SelectionPayload } from '@/embed/protocol';
+  import { formatMoney } from '@/i18n';
+
+  type Pair = { sector: string; row: number; seats: number[] } | null;
+
+  const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+  const root = $('#embed-test');
+  const frame = $<HTMLIFrameElement>('iframe');
+  const eventSelect = $<HTMLSelectElement>('#et-event-id');
+  const selectForm = $<HTMLFormElement>('#et-select');
+  const items = $<HTMLOListElement>('#et-items');
+  const cart = $('#et-cart');
+  const pairs = JSON.parse(root.dataset.pairs!) as Record<string, Pair>;
+  const field = (name: string) => selectForm.elements.namedItem(name) as HTMLInputElement;
+  const emptyCart = cart.textContent;
+
+  // Във външен сайт това е адресът на продукта, записан като константа.
+  const EMBED_ORIGIN = location.origin;
+
+  function log(kind: 'in' | 'out' | 'bad', label: string, data: unknown) {
+    $('#et-empty').hidden = true;
+    const li = document.createElement('li');
+    li.className = kind;
+    const head = document.createElement('p');
+    const name = document.createElement('strong');
+    name.textContent = label;
+    const time = document.createElement('time');
+    time.textContent = new Date().toLocaleTimeString('bg-BG');
+    head.append(name, time);
+    const pre = document.createElement('pre');
+    pre.textContent = JSON.stringify(data, null, 2);
+    li.append(head, pre);
+    items.prepend(li);
+    while (items.children.length > 50) items.lastElementChild!.remove();
+  }
+
+  function fillPair(eventId: string) {
+    const pair = pairs[eventId];
+    if (!pair) return;
+    field('sector').value = pair.sector;
+    field('row').value = String(pair.row);
+    field('seats').value = pair.seats.join(', ');
+  }
+
+  function loadFrame() {
+    const url = new URL(`/embed/${eventSelect.value}`, EMBED_ORIGIN);
+    url.searchParams.set('parent', location.origin);
+    frame.src = url.href;
+    $('#et-src').textContent = url.href;
+    cart.textContent = emptyCart;
+    fillPair(eventSelect.value);
+  }
+
+  function describe(p: SelectionPayload): string {
+    const place =
+      p.row === null
+        ? `правостоящи, ${p.quantity} бр.`
+        : `ред ${p.row}, ${p.seats.length === 1 ? 'място' : 'места'} ${p.seats.join(', ')}`;
+    const money = formatMoney(p.price.totalCents, 'bg', p.price.currency);
+    // В количката отива само потвърденото от зрителя; отговорът на `select` просто се показва.
+    const how = p.trigger === 'user' ? 'Зрителят избра' : 'Показано с команда select';
+    return `${how}: сектор ${p.sector}, ${place}. Общо ${money}${p.demo ? ' (примерна цена)' : ''}.`;
+  }
+
+  window.addEventListener('message', (e: MessageEvent<unknown>) => {
+    if (e.source !== frame.contentWindow || e.origin !== EMBED_ORIGIN) return;
+    const parsed = parseOutbound(e.data);
+    if (!parsed) return;
+    if (!parsed.ok) return log('bad', `Отхвърлено: ${parsed.reason}`, e.data);
+    const { type, payload } = parsed.message;
+    log(type === 'error' ? 'bad' : 'in', `Получено ${type}`, e.data);
+    if (type === 'selection') cart.textContent = describe(payload);
+    if (type === 'cleared' || type === 'event') cart.textContent = emptyCart;
+    if (type === 'event') {
+      eventSelect.value = payload.eventId;
+      fillPair(payload.eventId);
+    }
+  });
+
+  function send<K extends keyof InboundMap>(type: K, payload: InboundMap[K]) {
+    const message = inbound(type, payload);
+    frame.contentWindow?.postMessage(message, EMBED_ORIGIN);
+    log('out', `Изпратено ${type}`, message);
+  }
+
+  $('#et-event').addEventListener('submit', (e) => {
+    e.preventDefault();
+    send('setEvent', { eventId: eventSelect.value });
+  });
+  selectForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const row = field('row').value.trim();
+    const seats = field('seats').value.split(/[\s,]+/).filter(Boolean).map(Number);
+    send('select', { sector: field('sector').value.trim(), row: row === '' ? null : Number(row), seats });
+  });
+  $('#et-clear').addEventListener('click', () => send('clear', {}));
+  $('#et-reload').addEventListener('click', loadFrame);
+  $('#et-wipe').addEventListener('click', () => {
+    items.replaceChildren();
+    const empty = $('#et-empty');
+    empty.textContent = 'Списъкът е празен.';
+    empty.hidden = false;
+  });
+  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="width"]'))
+    r.addEventListener('change', () => {
+      frame.style.maxWidth = r.value === 'full' ? '' : `${r.value}px`;
+    });
+
+  loadFrame();
+</script>
+
+<style is:global>
+  /* Светлата страница е „сайтът на клиента“, за да личи къде свършва тя и къде започва рамката. */
+  body.et {
+    color-scheme: light;
+    background: #efedf2;
+    color: var(--on-paper);
+  }
+  body.et :is(select, input, button) {
+    color: inherit;
+  }
+</style>
+
+<style>
+  main {
+    display: grid;
+    gap: 24px;
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 20px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left));
+  }
+  header p {
+    max-width: 68ch;
+    margin: 10px 0 0;
+  }
+  .home {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+    color: inherit;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 6vw, 3.2rem);
+  }
+  h2 {
+    font-size: 1.6rem;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 8px;
+  }
+  fieldset {
+    display: flex;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  fieldset label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  input[type='radio'] {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--on-paper);
+  }
+  .well {
+    background: #d9d5df;
+  }
+  iframe {
+    display: block;
+    width: 100%;
+    height: clamp(560px, 78svh, 760px);
+    margin: 0 auto;
+    border: 0;
+    background: var(--bg);
+  }
+  .addr {
+    margin: 8px 0 0;
+    font-size: 0.9375rem;
+    overflow-wrap: anywhere;
+  }
+  code,
+  pre {
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+  }
+  .cart {
+    margin: 16px 0 0;
+    padding: 14px 16px;
+    border: 2px solid var(--on-paper);
+    background: var(--paper);
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+  .side {
+    display: grid;
+    align-content: start;
+    gap: 28px;
+  }
+  form {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  form + form {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid #c4bfcc;
+  }
+  .fields {
+    display: grid;
+    grid-template-columns: 1.2fr 0.8fr 1.4fr;
+    gap: 8px;
+  }
+  .fields label {
+    display: grid;
+    gap: 4px;
+  }
+  form label {
+    font-weight: 600;
+  }
+  select,
+  form input {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 1px solid #77707f;
+    border-radius: 6px;
+    background: var(--paper);
+    font-weight: 400;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  button {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--on-paper);
+    border-radius: 6px;
+    background: var(--paper);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover {
+    background: #dcd8e2;
+  }
+  button[type='submit'] {
+    background: var(--on-paper);
+    color: var(--paper) !important;
+  }
+  button[type='submit']:hover {
+    background: #3a3342;
+  }
+  #et-cmd {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .quiet {
+    margin-right: -14px;
+    border-color: transparent;
+    background: none;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .hint {
+    margin: 0;
+    font-size: 0.9375rem;
+    color: #544d5c;
+  }
+  .list {
+    max-height: 520px;
+    margin-top: 10px;
+    overflow: auto;
+    border: 1px solid #c4bfcc;
+    background: var(--paper);
+  }
+  #et-empty {
+    margin: 0;
+    padding: 14px;
+    color: #544d5c;
+  }
+  ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  ol :global(li) {
+    padding: 10px 14px;
+    border-bottom: 1px solid #dcd8e2;
+  }
+  ol :global(li p) {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+  }
+  ol :global(time) {
+    color: #544d5c;
+    font-variant-numeric: tabular-nums;
+  }
+  ol :global(.out) {
+    background: #f3f1f6;
+  }
+  ol :global(.bad strong) {
+    color: #a80d22;
+  }
+  ol :global(pre) {
+    margin: 4px 0 0;
+    font: 0.8125rem/1.45 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  @media (min-width: 960px) {
+    main {
+      grid-template-columns: minmax(0, 1fr) 380px;
+      gap: 24px 32px;
+      padding-inline: 32px;
+    }
+    header {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

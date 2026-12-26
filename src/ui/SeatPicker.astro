@@ -1,0 +1,203 @@
+---
+import { formatMoney, localePath, type Lang } from '@/i18n';
+import { pickerText } from '@/i18n/picker';
+import { events, eventsFor, venues } from '@/schema/load';
+import { activeSectors } from '@/seatmap';
+import type { PickerVariant } from './contract';
+import { hallMarkup } from './Map2D';
+import { categoryOf, isOpen } from './store';
+
+interface Props {
+  venueId: string;
+  eventId: string;
+  lang: Lang;
+  variant: PickerVariant;
+}
+
+const { venueId, eventId, lang, variant } = Astro.props;
+const venue = venues.get(venueId);
+const event = events.get(eventId);
+if (!venue || !event || event.venueId !== venueId)
+  throw new Error(`SeatPicker: няма зала „${venueId}“ със събитие „${eventId}“`);
+
+const t = pickerText[lang];
+const list = eventsFor(venueId);
+const modes = [...new Set(list.map((e) => e.mode))];
+const refs = list.map((e) => ({ id: e.id, mode: e.mode, layout: t.layouts[e.layout], name: e.name[lang] }));
+
+const full = variant === 'demo' || variant === 'embed';
+const Title = full ? 'h1' : 'h2';
+const Sub = variant === 'hero' ? 'h3' : 'h2';
+const withModes = variant !== 'embed' && list.length > 1;
+const title = venue.city ? `${venue.name[lang]}, ${venue.city[lang]}` : venue.name[lang];
+
+const sectors = activeSectors(venue, event.layout);
+const approximate = venue.approximate || sectors.some((s) => s.approximate);
+const notes = [
+  event.demo && { key: 'demo', label: t.demoBadge, text: t.demoNote },
+  venue.fictional && { key: 'fictional', label: t.fictional, text: t.fictionalNote },
+  event.demo && !venue.fictional && { key: 'unofficial', label: t.unofficial, text: t.unofficialNote },
+  approximate && {
+    key: 'approximate',
+    label: t.approximate,
+    text: `${venue.sourceNote?.[lang] ?? t.approximateSource} ${t.approximateNote}`,
+  },
+].filter((n) => n !== false);
+
+const stands = venue.stands
+  .map((stand) => {
+    const open = sectors.filter((s) => s.stand === stand.id && isOpen(event, s.id));
+    const cats = event.categories.filter((c) => open.some((s) => categoryOf(event, s)?.id === c.id));
+    return { name: stand.name[lang], cats };
+  })
+  .filter((s) => s.cats.length);
+
+const plan = hallMarkup({ venue, event, t, lang });
+const theme = `--primary:${venue.theme.primary};--on-primary:${venue.theme.onPrimary}`;
+---
+
+<section
+  class="sp"
+  data-seat-picker
+  data-variant={variant}
+  data-venue={venueId}
+  data-event={eventId}
+  data-event-id={eventId}
+  data-lang={lang}
+  data-events={JSON.stringify(refs)}
+  data-load-failed={t.loadFailed}
+  data-retry={t.retry}
+  data-step="overview"
+  data-renderer="2d"
+  data-ready="false"
+  aria-label={t.panel}
+  style={theme}
+>
+  <div class="sp-head" data-part="head">
+    {
+      variant === 'venue' ? (
+        <slot name="header" />
+      ) : (
+        <div class="sp-name">
+          {variant === 'demo' && (
+            <a class="sp-home" href={localePath(lang, '/')} aria-label={t.home} data-testid="home">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path d="M14.5 5.5 8 12l6.5 6.5" />
+              </svg>
+            </a>
+          )}
+          {venue.logo && <img src={venue.logo.src} alt={venue.logo.alt[lang]} height="40" width="40" />}
+          <Title class="sp-hall">{venue.name[lang]}{venue.city && <span class="sp-city">, {venue.city[lang]}</span>}</Title>
+        </div>
+      )
+    }
+    <div class="sp-event">
+      <p data-part="event-name">{event.name[lang]}</p>
+      {
+        withModes && (
+          <select data-part="event-select" data-testid="event-select" aria-label={t.eventSelect} autocomplete="off" hidden />
+        )
+      }
+    </div>
+    {
+      withModes && (
+        <div class="sp-modes" role="group" aria-label={t.modeGroup}>
+          {modes.map((mode) => (
+            <button type="button" data-mode={mode} data-testid={`mode-${mode}`} aria-pressed={mode === event.mode}>
+              {t.modes[mode]}
+            </button>
+          ))}
+        </div>
+      )
+    }
+    <div class="sp-notes" data-testid="notes">
+      {
+        notes.map((n) => (
+          <details class={`sp-note is-${n.key}`} data-testid={`note-${n.key}`} name="sp-notes">
+            <summary>{n.label}</summary>
+            <p>{n.text}</p>
+          </details>
+        ))
+      }
+    </div>
+  </div>
+
+  <div class="sp-stage" data-part="stage">
+    <div class="sp-plan" data-part="plan" tabindex="-1" set:html={plan} />
+    <canvas data-part="canvas" tabindex="0" role="application" aria-label={t.canvas} hidden></canvas>
+  </div>
+
+  <div class="sp-tools" data-part="tools" role="group" aria-label={t.viewTools}>
+    <button type="button" data-part="map-toggle" data-testid="map-toggle" aria-pressed="false">{t.mapToggle}</button>
+    <button type="button" data-part="list-toggle" data-testid="list-toggle" aria-pressed="false">{t.listToggle}</button>
+    <span class="sp-nudge">
+      <button type="button" data-nudge="left" data-testid="turn-left" aria-label={t.turnLeft} title={t.turnLeft}>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 8.5h8.5a5 5 0 0 1 0 10H9M9.5 4.5 5.5 8.5l4 4"></path></svg>
+      </button>
+      <button type="button" data-nudge="right" data-testid="turn-right" aria-label={t.turnRight} title={t.turnRight}>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M18 8.5H9.500a5 5 0 0 0 0 10H15M14.500 4.500l4 4-4 4"></path></svg>
+      </button>
+      <button type="button" data-nudge="out" data-testid="zoom-out" aria-label={t.zoomOut} title={t.zoomOut}>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5.5 12h13"></path></svg>
+      </button>
+      <button type="button" data-nudge="in" data-testid="zoom-in" aria-label={t.zoomIn} title={t.zoomIn}>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5.5 12h13M12 5.5v13"></path></svg>
+      </button>
+    </span>
+  </div>
+
+  <div class="sp-panel" data-part="panel">
+    <div class="sp-static" data-testid="static-prices">
+      <noscript>
+        <style is:inline>
+          .sp:not([data-mounted]) .sp-panel { max-height: 50%; }
+          @container picker not ((min-width: 900px) or ((min-width: 760px) and (min-aspect-ratio: 5/4)) or ((min-width: 560px) and (max-height: 480px))) {
+            .sp:not([data-mounted]) .sp-plan { --bottom: 50%; }
+          }
+          .sp:not([data-mounted]) :is(.sp-tools, .sp-modes) { display: none; }
+        </style>
+        <p class="sp-noscript">{t.noScript}</p>
+      </noscript>
+      <Sub class="sp-title">{t.pricesByStand}</Sub>
+      <table>
+        <caption class="sr-only">{`${title}, ${event.name[lang]}`}</caption>
+        <thead class="sr-only">
+          <tr><th scope="col">{t.standHead}</th><th scope="col">{t.priceHead}</th></tr>
+        </thead>
+        <tbody>
+          {
+            stands.map((s) => (
+              <tr>
+                <th scope="row">{s.name}</th>
+                <td>
+                  <ul>
+                    {s.cats.map((c) => (
+                      <li>
+                        <i style={`background:${c.color}`} />
+                        {c.label[lang]} <b>{formatMoney(c.amountCents, lang, event.currency)}</b>
+                      </li>
+                    ))}
+                  </ul>
+                </td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <p class="sp-busy" data-part="busy" hidden></p>
+  <p class="sp-toast" data-part="toast" data-testid="toast" hidden></p>
+  <div class="sp-tip" data-part="tip" aria-hidden="true" hidden></div>
+  <div class="sr-only" data-part="live" data-testid="live" role="status" aria-live="polite"></div>
+</section>
+
+<script>
+  import { boot } from './boot';
+  boot();
+</script>
+
+<style is:global>
+  @import './picker.css';
+</style>

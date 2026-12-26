@@ -1,0 +1,62 @@
+{
+  "id": "primerna-zala-volleyball",
+  "venueId": "primerna-zala",
+  "name": {
+    "bg": "Волейболен мач",
+    "en": "Volleyball match"
+  },
+  "mode": "volleyball",
+  "layout": "court",
+  "openSectors": "all",
+  "currency": "EUR",
+  "categories": [
+    {
+      "id": "lower-side",
+      "label": {
+        "bg": "Долно ниво, дълга страна",
+        "en": "Lower tier, sideline"
+      },
+      "amountCents": 2400,
+      "color": "#35c9a5"
+    },
+    {
+      "id": "lower-end",
+      "label": {
+        "bg": "Долно ниво, къса страна",
+        "en": "Lower tier, ends"
+      },
+      "amountCents": 1600,
+      "color": "#4d9dff"
+    },
+    {
+      "id": "upper-side",
+      "label": {
+        "bg": "Горно ниво, дълга страна",
+        "en": "Upper tier, sideline"
+      },
+      "amountCents": 1400,
+      "color": "#b58cff"
+    },
+    {
+      "id": "upper-end",
+      "label": {
+        "bg": "Горно ниво, къса страна",
+        "en": "Upper tier, ends"
+      },
+      "amountCents": 800,
+      "color": "#e887c8"
+    }
+  ],
+  "pricing": {
+    "lower-side": "lower-side",
+    "lower-end": "lower-end",
+    "upper-side": "upper-side",
+    "upper-end": "upper-end"
+  },
+  "occupancy": {
+    "provider": "sample",
+    "seed": 4104,
+    "fill": 0.55
+  },
+  "demo": true
+}

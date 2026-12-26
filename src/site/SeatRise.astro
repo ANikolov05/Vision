@@ -1,0 +1,62 @@
+---
+/**
+ * Преходът от „шоу“ към „работно осветление“: редове седалки, които светват един след друг,
+ * докато последният се слее със светлата страница.
+ */
+import { hashSeed, lcg } from '@/seats/rng';
+
+const WIDTH = 1200;
+const ROWS = 9;
+const rnd = lcg(hashSeed(7, 'house-lights'));
+
+let y = 0;
+const rows = Array.from({ length: ROWS }, (_, i) => {
+  const s = 0.34 + 0.66 * (i / (ROWS - 1)) ** 1.25;
+  const pitch = 40 * s;
+  const seat = 34 * s;
+  const back = 25 * s;
+  const cushion = 8 * s;
+  const n = Math.ceil(WIDTH / pitch / 2) * 2 + 2;
+  const x0 = WIDTH / 2 - (n * pitch) / 2;
+  const share = i === ROWS - 1 ? 1 : ((i + 0.4) / (ROWS - 1)) ** 1.1;
+  let d = '';
+  let from = -1;
+  let lit = false;
+  let run = 0;
+  for (let k = 0; k <= n; k++) {
+    if (run-- <= 0 && k < n) {
+      lit = rnd() < share;
+      run = Math.floor(rnd() * 4);
+    }
+    const on = k < n && (share === 1 || lit);
+    if (on && from < 0) from = k;
+    if (!on && from >= 0) {
+      d += `M${(x0 + from * pitch).toFixed(1)} 0h${((k - from) * pitch - (pitch - seat)).toFixed(1)}`;
+      from = -1;
+    }
+  }
+  const top = y;
+  y += back + cushion + (i === ROWS - 1 ? 0 : 15 * s);
+  return { top, back, cushion, dash: `${seat.toFixed(2)} ${(pitch - seat).toFixed(2)}`, all: `M${x0.toFixed(1)} 0h${(n * pitch).toFixed(1)}`, d };
+});
+const height = Math.floor(y);
+---
+
+<div class="rise" aria-hidden="true">
+  <svg viewBox={`0 0 ${WIDTH} ${height}`} preserveAspectRatio="xMidYMax slice">
+    {
+      rows.map((r, i) => (
+        <g transform={`translate(0 ${r.top.toFixed(1)})`} stroke-dasharray={r.dash}>
+          <g class="rise-off">
+            <path d={r.all} transform={`translate(0 ${(r.back / 2).toFixed(1)})`} stroke-width={(r.back + 1).toFixed(1)} />
+            <path d={r.all} transform={`translate(0 ${(r.back + r.cushion / 2).toFixed(1)})`} stroke-width={r.cushion.toFixed(1)} />
+          </g>
+          <g class="rise-on" style={`--i:${i}`}>
+            <path d={r.d} transform={`translate(0 ${(r.back / 2).toFixed(1)})`} stroke-width={(r.back + 1).toFixed(1)} />
+            <path d={r.d} transform={`translate(0 ${(r.back + r.cushion / 2).toFixed(1)})`} stroke-width={r.cushion.toFixed(1)} />
+          </g>
+        </g>
+      ))
+    }
+  </svg>
+</div>

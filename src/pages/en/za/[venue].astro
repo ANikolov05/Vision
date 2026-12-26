@@ -1,0 +1,14 @@
+---
+import type { GetStaticPaths } from 'astro';
+import VenuePage from '@/site/VenuePage.astro';
+import { showcase, type Showcase } from '@/site/showcase';
+
+export const getStaticPaths = (() =>
+  showcase.map((item) => ({ params: { venue: item.venue.id }, props: { item } }))) satisfies GetStaticPaths;
+
+interface Props {
+  item: Showcase;
+}
+---
+
+<VenuePage lang="en" item={Astro.props.item} />

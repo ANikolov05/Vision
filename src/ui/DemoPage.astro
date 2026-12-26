@@ -1,0 +1,40 @@
+---
+import type { Lang } from '@/i18n';
+import Base from '@/layouts/Base.astro';
+import { eventsFor, venues } from '@/schema/load';
+import SeatPicker from './SeatPicker.astro';
+
+interface Props {
+  lang: Lang;
+  venueId: string;
+}
+
+const { lang, venueId } = Astro.props;
+const venue = venues.get(venueId)!;
+const first = eventsFor(venueId)[0]!;
+const name = venue.name[lang];
+const city = venue.city?.[lang];
+
+const title = lang === 'bg' ? `${name} в 3D: виж гледката от мястото` : `${name} in 3D: see the view from your seat`;
+const description =
+  lang === 'bg'
+    ? `${venue.fictional ? 'Демо с измислена зала и' : 'Неофициално демо с'} примерни данни. Избери сектор и място${city ? ` в ${name}, ${city},` : ''} и виж сцената или игрището точно оттам.`
+    : `${venue.fictional ? 'Demo of an invented venue' : 'Unofficial demo'} with sample data. Pick a sector and a seat${city ? ` in ${name}, ${city},` : ''} and see the stage or court from exactly there.`;
+---
+
+<Base {lang} {title} {description} path={`/demo/${venueId}`} bodyClass="demo-page">
+  <main>
+    <SeatPicker {venueId} eventId={first.id} {lang} variant="demo" />
+  </main>
+</Base>
+
+<style is:global>
+  .demo-page {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  .demo-page main {
+    height: 100vh;
+    height: 100dvh;
+  }
+</style>

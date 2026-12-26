@@ -1,0 +1,32 @@
+---
+import { localePath, type Lang } from '@/i18n';
+import { siteText } from '@/i18n/site';
+import { showcase } from './showcase';
+
+interface Props {
+  lang: Lang;
+  /** Без връзки към демата, напр. на страниците за срещи. */
+  bare?: boolean;
+}
+const { lang, bare = false } = Astro.props;
+const t = siteText[lang];
+---
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>{t.footer.note}</p>
+    {
+      !bare && (
+        <ul>
+          {showcase.map(({ venue }) => (
+            <li>
+              <a href={localePath(lang, `/demo/${venue.id}`)}>
+                {t.footer.demo}: {venue.name[lang]}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+  </div>
+</footer>

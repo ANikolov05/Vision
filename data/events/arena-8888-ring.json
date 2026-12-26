@@ -1,0 +1,63 @@
+{
+  "id": "arena-8888-ring",
+  "venueId": "arena-8888",
+  "name": {
+    "bg": "Боксова вечер",
+    "en": "Fight night"
+  },
+  "mode": "ring",
+  "layout": "court",
+  "openSectors": "all",
+  "currency": "EUR",
+  "categories": [
+    {
+      "id": "lower-side",
+      "label": {
+        "bg": "Ниво 1, по дължина",
+        "en": "Level 1, sideline"
+      },
+      "amountCents": 9000,
+      "color": "#ff9838"
+    },
+    {
+      "id": "middle-side",
+      "label": {
+        "bg": "Ниво 2, по дължина",
+        "en": "Level 2, sideline"
+      },
+      "amountCents": 6000,
+      "color": "#2fd0b0"
+    },
+    {
+      "id": "ends",
+      "label": {
+        "bg": "Къси страни",
+        "en": "Ends"
+      },
+      "amountCents": 4500,
+      "color": "#4f94ff"
+    },
+    {
+      "id": "upper",
+      "label": {
+        "bg": "Ниво 3",
+        "en": "Level 3"
+      },
+      "amountCents": 2500,
+      "color": "#c08cff"
+    }
+  ],
+  "pricing": {
+    "lower-side": "lower-side",
+    "lower-end": "ends",
+    "middle-side": "middle-side",
+    "middle-end": "ends",
+    "upper-side": "upper"
+  },
+  "occupancy": {
+    "provider": "sample",
+    "seed": 8892,
+    "fill": 0.6
+  },
+  "demo": true
+}

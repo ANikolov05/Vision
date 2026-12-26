@@ -1,0 +1,10 @@
+---
+import type { GetStaticPaths } from 'astro';
+import { eventsFor, venues } from '@/schema/load';
+import DemoPage from '@/ui/DemoPage.astro';
+
+export const getStaticPaths = (() =>
+  [...venues.keys()].filter((id) => eventsFor(id).length).map((venue) => ({ params: { venue } }))) satisfies GetStaticPaths;
+---
+
+<DemoPage lang="bg" venueId={Astro.params.venue} />

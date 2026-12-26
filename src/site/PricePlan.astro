@@ -1,0 +1,25 @@
+---
+import { formatNumber, type Lang } from '@/i18n';
+import HallPlan from './HallPlan.astro';
+import type { Plan } from './plan';
+
+interface Props {
+  plan: Plan;
+  lang: Lang;
+  label: string;
+}
+const { plan, lang, label } = Astro.props;
+// Без знак за валута: в тесните сектори няма място. Който ползва чертежа, казва до него, че са цени в евро.
+const price = (cents: number) => formatNumber(cents / 100, lang, cents % 100 ? 2 : 0);
+---
+
+<HallPlan plan={plan} label={label} seats fill={(s) => s.category?.color}>
+  {
+    plan.sectors.map(
+      (s) =>
+        s.category && (
+          <text x={s.center[0]} y={s.center[1]} class="plan-price" stroke={s.category.color}>{price(s.category.amountCents)}</text>
+        ),
+    )
+  }
+</HallPlan>
