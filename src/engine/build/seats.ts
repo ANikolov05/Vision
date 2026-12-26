@@ -9,7 +9,7 @@ import type { Materials } from '../core/Materials';
 import type { Detailing } from '../core/Quality';
 import { noise } from '../core/math';
 import { Look } from '../shaders/seat';
-import { Geo } from './geo';
+import { chairLevel, chairs } from './chair';
 import { personGeometry, type Detail } from './people';
 
 /** Толкова заявки най-много за столове и публика; при повече сектори съседните се рисуват заедно. */
@@ -37,18 +37,6 @@ function instanced(base: BufferGeometry, attrs: Record<string, InstancedBufferAt
   g.instanceCount = count;
   g.boundingSphere = sphere;
   return g;
-}
-
-function chairs(): BufferGeometry[] {
-  const full = new Geo().box(0, 0.42, 0.02, 0.46, 0.09, 0.44, '#ffffff').box(0, 0.72, -0.2, 0.46, 0.5, 0.07, '#ffffff');
-  // Отдалеч остават облегалката от двете страни и седалката отгоре и отпред.
-  const [w, z] = [0.23, 0.24];
-  const lite = new Geo()
-    .quad([-w, 0.44, -0.165], [w, 0.44, -0.165], [w, 0.97, -0.165], [-w, 0.97, -0.165], '#ffffff')
-    .quad([w, 0.44, -0.235], [-w, 0.44, -0.235], [-w, 0.97, -0.235], [w, 0.97, -0.235], '#ffffff')
-    .quad([-w, 0.465, z], [w, 0.465, z], [w, 0.465, -0.2], [-w, 0.465, -0.2], '#ffffff')
-    .quad([-w, 0.375, z], [w, 0.375, z], [w, 0.465, z], [-w, 0.465, z], '#ffffff');
-  return [full.build(), lite.build()];
 }
 
 export class Seats {
@@ -195,8 +183,7 @@ export class Seats {
     for (const b of this.batches) {
       const d = b.box.distanceToPoint(camera.position);
       const active = b.sectors.includes(act);
-      const full = active || d < q.seat;
-      if (b.seatGeo.length > 1) b.seats.geometry = b.seatGeo[full ? 0 : 1]!;
+      if (b.seatGeo.length > 1) b.seats.geometry = b.seatGeo[chairLevel(d, active, q)]!;
       if (!b.crowd) continue;
       // При работна светлина публиката по трибуните е свита до нула: няма смисъл да се рисува.
       b.crowd.visible = !(house > 0.995 && (!b.floor || (active && b.sectors.length === 1)));

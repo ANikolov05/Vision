@@ -1,4 +1,4 @@
-import { ColorManagement, LinearSRGBColorSpace, Mesh, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type Group, type Object3D } from 'three';
+import { ColorManagement, LinearSRGBColorSpace, Mesh, Scene, Vector3, WebGLRenderer, WebGLRenderTarget, type Group, type Object3D } from 'three';
 import type { Venue } from '../../schema';
 import { eyeOf, focusOf, SeatStatus, type SeatMap } from '../../seatmap';
 import { buildContent, type Content } from '../build/content';
@@ -80,7 +80,6 @@ export class Viewer implements ViewerApi {
   private disposed = false;
   private stop = new AbortController();
   private observers: { disconnect(): void }[] = [];
-  private ray = new Raycaster();
   private tmp = new Vector3();
   private readonly font: string;
   /**
@@ -157,10 +156,12 @@ export class Viewer implements ViewerApi {
       canvas,
       {
         drag: (dx, dy) => {
+          this.rig.settle();
           this.rig.drag(dx, dy);
           this.wake();
         },
         zoom: (k) => {
+          this.rig.settle();
           this.rig.zoom(k);
           this.pointerDirty = true;
           this.wake();
@@ -428,7 +429,10 @@ export class Viewer implements ViewerApi {
     this.pending = {};
     this.only = p.only ?? null;
     this.applySelection(p.selection ?? selection);
-    if (p.view || !kept) this.show(p.view ?? view, first || !same || p.instant === true);
+    if (p.view || !kept) {
+      this.show(p.view ?? view, first || !same || p.instant === true);
+      if (first) this.enter();
+    }
     else if (view.kind === 'seat') {
       // Мястото остава, погледът плавно се насочва към новия център.
       this.rig.view = view;
@@ -437,8 +441,18 @@ export class Viewer implements ViewerApi {
       this.refreshNear();
     } else {
       this.rig.view = view;
+      this.rig.enclose(venue, map, mode, content.state.open);
       if (view.kind === 'sector') this.mats.uniforms.uAct.value = view.sector;
     }
+  }
+
+  /** Първото отваряне: кратък полет от града към залата, който всяко докосване или клавиш прекъсва. */
+  private enter(): void {
+    if (this.still || this.rig.view.kind !== 'overview') return;
+    this.rig.enter(this.hall?.venue.exterior.surroundings !== undefined);
+    const settle = () => void this.rig.settle();
+    for (const type of ['pointerdown', 'keydown', 'wheel'] as const)
+      window.addEventListener(type, settle, { signal: this.stop.signal, once: true, capture: true, passive: true });
   }
 
   private loadFont(content: Content): void {
@@ -472,7 +486,7 @@ export class Viewer implements ViewerApi {
     if (view.kind === 'seat' && !(view.seat >= 0 && view.seat < map.count)) return;
     this.setHoverSector(null);
     this.setHoverSeat(null);
-    this.rig.setView(view, venue, map, mode);
+    this.rig.setView(view, venue, map, mode, c.state.open);
     this.mats.uniforms.uAct.value = view.kind === 'sector' ? view.sector : view.kind === 'seat' ? map.sectorOf[view.seat]! : -1;
     this.refreshNear();
     if (instant || this.still) {
@@ -533,6 +547,7 @@ export class Viewer implements ViewerApi {
   }
 
   nudge(d: { turn?: number; tilt?: number; zoom?: number }): void {
+    this.rig.settle();
     this.rig.nudge(d.turn ?? 0, d.tilt ?? 0, d.zoom ?? 0);
     this.wake();
   }
@@ -592,6 +607,7 @@ export class Viewer implements ViewerApi {
   private applyDetail(): void {
     const p = this.content?.phones;
     p?.geometry.setDrawRange(0, Math.ceil(p.total * this.quality.detail.phones));
+    this.content?.detail(this.quality.detail.stage);
   }
 
   private resize(): void {
@@ -663,11 +679,13 @@ export class Viewer implements ViewerApi {
   private render(now: number): void {
     const { content, hall, mats } = this;
     if (!content || !hall || this.lost) return;
-    const dt = this.last ? Math.min(0.05, (now - this.last) / 1000) : 0.016;
+    const gap = this.last ? (now - this.last) / 1000 : 0.016;
+    const dt = Math.min(0.05, gap);
     this.last = now;
     mats.tick(this.still ? 0 : dt);
     const U = mats.uniforms;
-    const arrived = this.rig.update(dt, U.uT.value);
+    // Уводът не бива да се проточва на бавно устройство.
+    const arrived = this.rig.update(this.rig.entering ? Math.min(0.3, gap) : dt, U.uT.value);
     U.uHouse.value = this.rig.house;
 
     const { camera } = this.rig;
@@ -687,13 +705,12 @@ export class Viewer implements ViewerApi {
     const { plates } = content;
     const overview = this.rig.view.kind === 'overview';
     const alpha = overview ? (this.rig.flying ? Math.max(0, (this.rig.progress - 0.45) / 0.35) : 1) : 0;
-    U.uPlates.value = Math.min(1, alpha);
+    // Отдалеч цветът само намеква къде са секторите, за да се вижда залата сред града.
+    U.uPlates.value = Math.min(1, alpha) * (1 - 0.35 * clamp((this.rig.distance - 1.5) / 1.5, 0, 1));
     plates.visible = alpha > 0;
+    if (plates.visible) plates.arrange(camera, this.rig.size.w, this.rig.size.h, this.still ? 1 : Math.min(1, dt * 7));
     if (this.pointerDirty) this.hover();
-    if (plates.visible) {
-      plates.paint(this.hoverSector, this.only);
-      plates.arrange(camera, this.rig.size.h);
-    }
+    if (plates.visible) plates.paint(this.hoverSector, this.only);
 
     const { roof } = hall.venue.shell;
     this.mats.view(inside, this.rig.house, clamp(y / roof - 0.8, 0, 1));
@@ -714,19 +731,14 @@ export class Viewer implements ViewerApi {
   private around(shown: boolean): void {
     if (shown === this.shownAround) return;
     this.shownAround = shown;
+    if (shown) this.rig.descend();
     this.emit('surroundings', { shown });
   }
 
   // Посочване
 
-  private aim(x: number, y: number): void {
-    const { w, h } = this.rig.size;
-    this.ray.setFromCamera(new Vector2((x / w) * 2 - 1, 1 - (y / h) * 2), this.rig.camera);
-  }
-
   private sectorAt(x: number, y: number): number | null {
-    this.aim(x, y);
-    return this.content?.plates.pick(this.ray.ray) ?? null;
+    return this.content?.plates.pick(x, y) ?? null;
   }
 
   /** Най-близкото свободно място до точка на екрана, в радиус `r` пиксела. */
@@ -779,6 +791,7 @@ export class Viewer implements ViewerApi {
   }
 
   private tap(x: number, y: number): void {
+    if (this.rig.settle()) return;
     if (this.rig.flying || this.loading) return;
     // Когато камерата скача, вторият клик от двоен би улучил място, което човекът още не е видял.
     if (performance.now() - this.jumped < DOUBLE_TAP) return;

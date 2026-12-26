@@ -15,12 +15,14 @@ export interface Detailing {
   thinFrom: number;
   /** Дял от светещите телефони. */
   phones: number;
+  /** Колко от частите на сцената се рисуват: 1 само основните, 3 всички. */
+  stage: 1 | 2 | 3;
 }
 
 export const DETAIL: Record<QualityTier, Detailing> = {
-  low: { near: 5.5, fine: 2, mid: 0, seat: 9, thin: 0.65, thinFrom: 30, phones: 0.5 },
-  medium: { near: 8, fine: 3, mid: 14, seat: 16, thin: 1, thinFrom: Infinity, phones: 0.8 },
-  high: { near: 13, fine: 5, mid: 50, seat: 40, thin: 1, thinFrom: Infinity, phones: 1 },
+  low: { near: 5.5, fine: 2, mid: 0, seat: 9, thin: 0.65, thinFrom: 30, phones: 0.5, stage: 1 },
+  medium: { near: 8, fine: 3, mid: 14, seat: 16, thin: 1, thinFrom: Infinity, phones: 0.8, stage: 2 },
+  high: { near: 13, fine: 5, mid: 50, seat: 40, thin: 1, thinFrom: Infinity, phones: 1, stage: 3 },
 };
 
 /**

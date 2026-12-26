@@ -4,17 +4,19 @@ import {
 } from 'three';
 import type { ShaderMaterialParameters } from 'three';
 import type { Mode, Venue } from '../../schema';
-import { BEAM_FRAG, BEAM_VERT, BEAMS, HAZE_FRAG, HAZE_VERT } from '../shaders/beam';
+import {
+  BEAM_FRAG, BEAM_VERT, BEAMS, FIXTURE_FRAG, FIXTURE_VERT, FLARE_FRAG, FLARE_VERT, HAZE_FRAG, HAZE_VERT,
+} from '../shaders/beam';
 import { CROWD_FRAG, CROWD_VERT } from '../shaders/crowd';
 import { LED_FRAG, LED_VERT } from '../shaders/led';
 import { SCREENS, SPOTS } from '../shaders/lit';
 import { LABEL_FRAG, LABEL_VERT, PLATE_FRAG, PLATE_VERT } from '../shaders/plates';
-import { CAR_VERT, CITY_VERT, PHONE_VERT, POINT_FRAG } from '../shaders/points';
+import { CAR_VERT, CITY_VERT, PHONE_FRAG, PHONE_VERT, POINT_FRAG } from '../shaders/points';
 import { SEAT_FRAG, SEAT_VERT } from '../shaders/seat';
 import { GLOW_FRAG, GLOW_VERT, GROUND_FRAG, GROUND_VERT, SOLID_FRAG, SOLID_VERT } from '../shaders/solid';
 import detailUrl from '../textures/detail.webp?url';
 import type { Disposer } from './disposer';
-import { beamAim, beamLength, beamSources, GRID_SPREAD, lampGrid, ledBand, linear, LIT_BEAMS, litArea, screenLights } from './Lights';
+import { beamAim, beamLength, GRID_SPREAD, lampGrid, ledBand, LED_MIX, linear, LIT_BEAMS, litArea, rigLights, screenLights } from './Lights';
 import { boundsOf, stageSpace } from './math';
 import type { Look } from './Quality';
 
@@ -74,7 +76,9 @@ function createUniforms() {
     uGround: u(new Vector4()),
     uLed: u(new Color()),
     uLedB: u(new Color()),
-    uBeam: u(1),
+    uLedD: u(new Color()),
+    /** Дължина на лъчите, височина на покрива и сила според броя им. */
+    uBeam: u(new Vector4(44, 20, 1, 0)),
     uHazeAt: u(new Vector3()),
     uHazeSize: u(new Vector2()),
     uHazeC: u(new Color()),
@@ -109,6 +113,8 @@ export class Materials {
   readonly cars: ShaderMaterial;
   readonly beam: ShaderMaterial;
   readonly haze: ShaderMaterial;
+  readonly fixture: ShaderMaterial;
+  readonly flare: ShaderMaterial;
   /** Образци: екраните и надписите са с тяхната програма, но със собствени стойности. */
   readonly led: ShaderMaterial;
   readonly labels: ShaderMaterial;
@@ -140,11 +146,13 @@ export class Materials {
     this.crowdFar = this.make(CROWD_VERT, CROWD_FRAG, { defines: { FAR: 1 } });
     this.crowdNear = this.make(CROWD_VERT, CROWD_FRAG, { defines: { NEAR: 1 } });
     this.ground = this.make(GROUND_VERT, GROUND_FRAG);
-    this.phones = this.make(PHONE_VERT, POINT_FRAG, ADD);
+    this.phones = this.make(PHONE_VERT, PHONE_FRAG, ADD);
     this.city = this.make(CITY_VERT, POINT_FRAG, ADD);
     this.cars = this.make(CAR_VERT, POINT_FRAG, ADD);
     this.beam = this.make(BEAM_VERT, BEAM_FRAG, { ...ADD, side: DoubleSide });
     this.haze = this.make(HAZE_VERT, HAZE_FRAG, ADD);
+    this.fixture = this.make(FIXTURE_VERT, FIXTURE_FRAG);
+    this.flare = this.make(FLARE_VERT, FLARE_FRAG, ADD);
     this.led = this.make(LED_VERT, LED_FRAG, { side: DoubleSide });
     this.labels = this.make(LABEL_VERT, LABEL_FRAG, { transparent: true, depthTest: false, depthWrite: false });
     this.plate = this.make(PLATE_VERT, PLATE_FRAG, { transparent: true, depthWrite: false, side: DoubleSide });
@@ -242,6 +250,7 @@ export class Materials {
 
     U.uLed.value.copy(linear(theme.led));
     U.uLedB.value.copy(linear(theme.washB));
+    U.uLedD.value.copy(linear(theme.spotB));
     U.uHazeC.value.set(theme.washA);
     U.uKey.value.set(-0.5 * out[0] - 0.3 * right[0], 0.62, -0.5 * out[1] - 0.3 * right[1]).normalize();
     const alongX = venue.courtAxis === 'x';
@@ -262,8 +271,7 @@ export class Materials {
       U.uFrontAt.value.set(...at(0, stage.trussHeight + 1, 9));
       U.uLight.value.set(...at(0, stage.trussHeight * 0.72, -stage.depth * 0.45));
       U.uAcross.value.set(right[0], 0, right[1]).divideScalar(stage.width * 0.75);
-      // Мотивът е главно с цвета на екрана, с бели и втори цвят на места.
-      U.uLedC.value.copy(U.uLed.value).multiplyScalar(0.62).add(new Color(0.16, 0.13, 0.11)).add(linear(theme.washB, 0.12));
+      U.uLedC.value.copy(U.uLed.value).multiplyScalar(LED_MIX[0]).add(linear(theme.washB, LED_MIX[1])).add(linear(theme.spotB, LED_MIX[2]));
       const [cx, , cz] = at(0, 0, -stage.depth / 2);
       const [hx, hz] = out[0] ? [stage.depth, stage.width] : [stage.width, stage.depth];
       U.uArea.value.set(cx, cz, hx / 2, hz / 2);
@@ -271,15 +279,16 @@ export class Materials {
         U.uScr.value[i]!.copy(s.at);
         U.uScrN.value[i]!.copy(s.face);
       });
-      const sources = beamSources(venue);
+      const sources = rigLights(venue);
       LIT_BEAMS.forEach((b, k) => U.uSpotO.value[k]!.set(...sources[b]!.at));
-      this.fog.density = 0.011;
+      this.fog.density = 0.0075;
       U.uFogAt.value.set(...at(0, stage.focusHeight, 0));
     }
 
     U.uHazeAt.value.set(...at(0, 8, -stage.depth * 0.286));
     U.uHazeSize.value.set((58 * stage.width) / 23.7, 40);
-    U.uBeam.value = beamLength(venue);
+    U.uBeam.value.x = beamLength(venue);
+    U.uBeam.value.y = venue.shell.roof;
     const b = boundsOf(venue.shell.outer);
     const r = Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2;
     U.uGround.value.set(b.cx, b.cz, r * 0.92, venue.exterior.roadX ?? 1e6);
@@ -326,9 +335,10 @@ export class Materials {
     U.uWash.value.copy(this.washA).lerp(this.washB, k * 0.7).multiplyScalar(2.4);
     U.uWashB.value.copy(this.washC).lerp(this.washB, k).multiplyScalar(2.4);
     const mean = this.fog.color.copy(U.uWash.value).add(U.uWashB.value).multiplyScalar(0.5);
-    this.sky.setRGB(0.03, 0.031, 0.042).add(TMP.copy(this.washC).multiplyScalar(0.035));
+    // Сенките са в студения цвят, насрещната светлина в топлия: така хората се отделят от фона.
+    this.sky.setRGB(0.02, 0.022, 0.032).add(TMP.copy(this.washC).multiplyScalar(0.06));
     this.fill.setRGB(0.02, 0.019, 0.024).add(TMP.copy(mean).multiplyScalar(0.035)).add(TMP.copy(U.uLedC.value).multiplyScalar(0.03));
-    mean.multiplyScalar(0.05).add(TMP.setRGB(0.012, 0.012, 0.018));
+    mean.lerp(TMP.copy(this.washC).multiplyScalar(1.6), 0.4).multiplyScalar(0.05).add(TMP.setRGB(0.004, 0.004, 0.008));
     for (let i = 0; i < BEAMS; i++) beamAim(this.venue, i, t, U.uAim.value[i]!);
     LIT_BEAMS.forEach((b, i) => U.uSpotD.value[i]!.copy(U.uAim.value[b]!));
   }

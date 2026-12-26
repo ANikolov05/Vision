@@ -501,7 +501,7 @@ function touched(fn: () => void, signal: AbortSignal): void {
 /** След текущия кадър, когато браузърът няма друга работа. */
 function later(fn: () => void): void {
   setTimeout(() => {
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 2500 });
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 500 });
     else fn();
   }, 60);
 }

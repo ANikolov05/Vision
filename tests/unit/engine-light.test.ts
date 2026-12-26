@@ -1,14 +1,15 @@
 import { ColorManagement, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Geo, Mat } from '../../src/engine/build/geo';
-import { beamAim, beamSources, lampGrid, ledBand, LIT_BEAMS, screenLights } from '../../src/engine/core/Lights';
+import { beamAim, lampGrid, ledBand, LIT_BEAMS, rigLights, screenLights } from '../../src/engine/core/Lights';
 import { stageSpace } from '../../src/engine/core/math';
 import { chain } from '../../src/engine/core/Post';
 import { lookOf } from '../../src/engine/core/Quality';
 import { definesOf } from '../../src/engine/core/Materials';
-import { BEAMS } from '../../src/engine/shaders/beam';
+import { BEAMS, HUNG } from '../../src/engine/shaders/beam';
 import { SCREENS, SPOTS } from '../../src/engine/shaders/lit';
 import { SOLID_FRAG } from '../../src/engine/shaders/solid';
+import { LAMP } from '../../src/engine/shaders/surface';
 import { Venue } from '../../src/schema';
 import { tinyVenue } from './fixtures';
 
@@ -27,11 +28,11 @@ describe('Geo', () => {
   it('носи материал и засенчване по върховете', () => {
     const g = new Geo().use(Mat.Wood).quad(a, b, c, d, '#ff8000', false, [1, 1, 0.2, 0.2]).build();
     const [color, mat] = [g.getAttribute('color'), g.getAttribute('mat')];
-    expect([color.itemSize, color.normalized, color.count, mat.count]).toEqual([4, true, 6, 6]);
-    expect([...mat.array]).toEqual(Array(6).fill(Mat.Wood));
+    expect([color.itemSize, color.normalized, color.count, mat.count]).toEqual([4, true, 4, 4]);
+    expect([...mat.array]).toEqual(Array(4).fill(Mat.Wood));
     expect([...color.array.slice(0, 4)]).toEqual([255, 128, 0, 255]);
-    // a, b, c, a, c, d
-    expect([0, 1, 2, 3, 4, 5].map((i) => color.array[i * 4 + 3])).toEqual([255, 255, 51, 255, 51, 51]);
+    expect([0, 1, 2, 3].map((i) => color.array[i * 4 + 3])).toEqual([255, 255, 51, 51]);
+    expect([...g.index!.array]).toEqual([0, 1, 2, 0, 2, 3]);
   });
 
   it('при обърната плоскост засенчването остава при своя връх', () => {
@@ -54,26 +55,39 @@ describe('материали', () => {
     const ids = Object.values(Mat);
     expect(ids).toEqual(ids.map((_, i) => i));
     expect(SOLID_FRAG).toContain(`const vec4 LOOKS[${ids.length}]`);
+    expect(SOLID_FRAG).toContain(`const vec4 JOINTS[${ids.length}]`);
+    expect(Math.max(...ids)).toBeLessThan(LAMP);
   });
 });
 
 describe('светлини', () => {
-  it.each(facings)('лъчите сочат надолу и към публиката при сцена %s', (facing) => {
+  it.each(facings)('окачените лъчи сочат надолу, тези от пода нагоре, и всички към публиката при сцена %s', (facing) => {
     const venue = hall(facing);
     const { out } = stageSpace(venue);
     for (let i = 0; i < BEAMS; i++)
       for (const t of [0, 3.7, 41]) {
         const d = beamAim(venue, i, t, new Vector3());
         expect(d.length()).toBeCloseTo(1);
-        expect(d.y).toBeLessThan(0);
-        expect(d.x * out[0] + d.z * out[1]).toBeGreaterThan(0.3);
+        expect(Math.sign(d.y)).toBe(i < HUNG ? -1 : 1);
+        expect(d.x * out[0] + d.z * out[1]).toBeGreaterThan(i < HUNG ? 0.3 : 0);
       }
   });
 
   it('осветяващите лъчи са измежду видимите', () => {
     expect(LIT_BEAMS).toHaveLength(SPOTS);
-    const drawn = beamSources(hall()).map((s) => s.i);
+    const drawn = rigLights(hall()).map((s) => s.i);
     for (const i of LIT_BEAMS) expect(drawn).toContain(i);
+    expect(Math.max(...LIT_BEAMS)).toBeLessThan(HUNG);
+  });
+
+  it('прожекторите са огледални спрямо средата на сцената и под фермата', () => {
+    const venue = hall();
+    const { at, right } = stageSpace(venue);
+    const [ox, , oz] = at(0, 0, 0);
+    const across = rigLights(venue).map((f) => (f.at[0] - ox) * right[0] + (f.at[2] - oz) * right[1]);
+    expect(across.reduce((a, b) => a + b)).toBeCloseTo(0);
+    for (const x of across) expect(across.some((y) => Math.abs(x + y) < 1e-6)).toBe(true);
+    for (const f of rigLights(venue)) expect(f.at[1]).toBeLessThan(venue.stage.trussHeight);
   });
 
   it.each(facings)('екраните гледат към публиката при сцена %s', (facing) => {

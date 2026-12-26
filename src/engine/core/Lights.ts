@@ -1,7 +1,7 @@
 import { Color, Vector3, Vector4 } from 'three';
 import type { Mode, Venue } from '../../schema';
 import { COURTS } from '../../seatmap/focus';
-import { BEAMS } from '../shaders/beam';
+import { BEAMS, HUNG } from '../shaders/beam';
 import { LED_POWER } from '../shaders/led';
 import { SCREENS } from '../shaders/lit';
 import { boundsOf, clamp, stageSpace } from './math';
@@ -14,8 +14,21 @@ import { boundsOf, clamp, stageSpace } from './math';
 /** sRGB hex → линеен цвят. ColorManagement е изключен, затова се превръща тук. */
 export const linear = (hex: string, k = 1): Color => new Color(hex).convertSRGBToLinear().multiplyScalar(k);
 
-/** Каква част от яркостта на екрана остава средно за мотива в shaders/led.ts. */
-const LED_MEAN = 0.42;
+/**
+ * Каква част от яркостта на екрана остава средно за сцените в shaders/led.ts, и от кои цветове идва:
+ * основен, втори и студен. Измерено от самия шейдър.
+ */
+const LED_MEAN = 0.3;
+export const LED_MIX = [0.42, 0.3, 0.3] as const;
+
+/** Най-големият екран показва картината на сцената, останалите близък план. -1, ако няма екрани. */
+export function mainScreen(venue: Venue): number {
+  let best = -1;
+  venue.stage.screens.forEach((s, i, all) => {
+    if (best < 0 || s.width * s.height > all[best]!.width * all[best]!.height) best = i;
+  });
+  return best;
+}
 
 export interface ScreenLight {
   /** Център и половин височина. */
@@ -95,40 +108,85 @@ export function ledBand(venue: Venue): { half: [number, number]; height: number 
   return { half: [(b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2], height: fascia[fascia.length >> 1] ?? venue.shell.frontWall - 0.2 };
 }
 
-export interface BeamSource {
+export interface Fixture {
+  /** Оста, около която се накланя главата. */
   at: readonly [number, number, number];
-  /** Номерът избира и посоката във времето. */
+  /** Номер на лъча: избира и посоката му във времето. -1: стои неподвижно и няма видим лъч. */
   i: number;
+  /** Стои на пода вместо да виси. */
+  up: boolean;
+  /** Накъде гледа неподвижната глава, единичен. */
+  aim?: readonly [number, number, number];
+  /** Кой от трите цвята на лъчите. */
+  tint: 0 | 1 | 2;
 }
 
-/** Откъде тръгват подвижните лъчи: редуват се предната и средната ферма. */
-export function beamSources(venue: Venue): BeamSource[] {
+/** Главите висят по 6 на предната и на средната ферма. */
+const PER_TRUSS = HUNG / 2;
+/** Дял от половината ширина на сцената, -1 до 1. */
+const spread = (i: number): number => {
+  if (i < HUNG) return ((PER_TRUSS - 1 - 2 * (i >> 1)) / (PER_TRUSS - 1)) * 0.86;
+  const n = (BEAMS - HUNG) / 2;
+  const k = i - HUNG;
+  return (k % 2 ? -1 : 1) * (0.26 + (0.6 * (k >> 1)) / Math.max(1, n - 1));
+};
+
+/**
+ * Всички глави по сцената, наредени по важност: висящите с лъчи, тези на пода зад музикантите, после
+ * неподвижните, които осветяват сцената. Огледални са спрямо средата ѝ, както и движението им.
+ */
+export function rigLights(venue: Venue): Fixture[] {
   const { stage } = venue;
-  const { at } = stageSpace(venue);
-  const step = (stage.width - 1.7) / (BEAMS - 1);
-  return Array.from({ length: BEAMS }, (_, i) => ({
-    at: at((BEAMS - 1 - i * 2) * (step / 2), stage.trussHeight - 0.4, i % 2 ? -0.8 : -stage.depth * 0.48),
-    i,
-  }));
+  const { at, out, right } = stageSpace(venue);
+  const [half, high] = [stage.width / 2, stage.trussHeight - 0.78];
+  const middle = -(0.4 + stage.depth) / 2;
+  const main = stage.screens[mainScreen(venue)];
+  const behind = Math.min(main ? main.at[2] : stage.depth, stage.depth) - 1;
+  const beams = Array.from({ length: BEAMS }, (_, i): Fixture => {
+    const x = spread(i);
+    if (i >= HUNG) return { at: at(x * half, stage.height + 0.52, -behind), i, up: true, tint: ((i - HUNG) >> 1) % 2 ? 0 : 2 };
+    const j = i >> 1;
+    return { at: at(x * half, high, i % 2 ? -0.9 : middle), i, up: false, tint: ((Math.min(j, PER_TRUSS - 1 - j) + (i % 2)) % 3) as 0 | 1 | 2 };
+  });
+  const still = [-0.72, 0.72, -0.24, 0.24, -0.5, 0.5, -0.93, 0.93].map((x, k): Fixture => {
+    // Четири от предната ферма надолу към сцената и четири контра отзад.
+    const front = k < 4;
+    const [r, d, o] = [-x * 0.35, -1, front ? -0.55 : 0.5];
+    const l = Math.hypot(r, d, o);
+    return {
+      at: at(x * half, high, front ? -0.9 : -stage.depth + 0.5), i: -1, up: false, tint: front ? 1 : 0,
+      aim: [(right[0] * r + out[0] * o) / l, d / l, (right[1] * r + out[1] * o) / l],
+    };
+  });
+  return [...beams, ...still];
 }
 
-/** Кои от лъчите осветяват и публиката; редуват се uSpotA и uSpotB. */
-export const LIT_BEAMS = [0, 2, 9, 5] as const;
+/** Кои от лъчите осветяват и публиката; редуват се uSpotA и uSpotB, както са цветовете им в rigLights. */
+export const LIT_BEAMS = [5, 3, 7, 9] as const;
 
-/** Посоката на лъч i в момент t, единична, в света. */
+/** Посоката на лъч i в момент t, единична, в света. Лявата и дясната половина се движат огледално. */
 export function beamAim(venue: Venue, i: number, t: number, to: Vector3): Vector3 {
-  const { out } = stageSpace(venue);
-  const tilt = Math.sin(t * 0.5 + i * 0.9) * 0.55;
-  const reach = 0.95 + 0.38 * Math.sin(t * 0.37 + i * 1.3);
-  const [ahead, down, aside] = [Math.sin(reach), -Math.cos(reach) * Math.cos(tilt), -Math.cos(reach) * Math.sin(tilt)];
-  return to.set(out[0] * ahead - out[1] * aside, down, out[1] * ahead + out[0] * aside);
+  const { out, right } = stageSpace(venue);
+  const x = spread(i);
+  const [side, k] = [Math.sign(x), Math.abs(x)];
+  let [ahead, up, aside] = [0, 0, 0];
+  if (i < HUNG) {
+    const reach = 0.98 + 0.3 * Math.sin(t * 0.37 + k * 2.6 + (i % 2) * 1.7);
+    const fan = side * (0.16 + 0.5 * k * Math.cos(t * 0.31 + (i % 2) * 2.1));
+    [ahead, up, aside] = [Math.sin(reach) * Math.cos(fan), -Math.cos(reach), Math.sin(reach) * Math.sin(fan)];
+  } else {
+    const lift = 0.92 + 0.26 * Math.sin(t * 0.29 + k * 3.1);
+    const fan = side * (0.1 + 0.55 * k + 0.22 * Math.sin(t * 0.41 + k * 2));
+    [ahead, up, aside] = [Math.cos(lift) * Math.cos(fan), Math.sin(lift), Math.cos(lift) * Math.sin(fan)];
+  }
+  return to.set(out[0] * ahead + right[0] * aside, up, out[1] * ahead + right[1] * aside);
 }
 
-/** Дължината на лъча спрямо 44 м: свършва преди отсрещната стена и в малка зала. */
+/** Дължината на лъча, м: свършва преди отсрещната стена и в малка зала. */
 export function beamLength(venue: Venue): number {
   const b = boundsOf(venue.shell.outer);
   const { out, at } = stageSpace(venue);
   const [fx, , fz] = at(0, 0, 0);
   const reach = out[0] ? (out[0] > 0 ? b.x1 - fx : fx - b.x0) : out[1] > 0 ? b.z1 - fz : fz - b.z0;
-  return clamp(reach / 71.5, 0.3, 1.2);
+  return clamp(reach * 0.62, 13, 53);
 }
