@@ -3,12 +3,14 @@ import { clamp } from './math';
 
 /** Какво се рисува на всяко ниво. Разстоянията са в метри. */
 export interface Detailing {
-  /** Радиус около избраното място с подробни хора и частта от него с най-подробните. */
+  /** Радиус около избраното място, в който хората са истински мрежи; по-нататък са плоски фигури. */
   near: number;
+  /** До къде са с най-подробната и със средната мрежа. */
   fine: number;
-  /** До това разстояние от камерата секторът е с обемни хора, оттам нататък с плоски. */
   mid: number;
-  /** До това разстояние столовете са пълни кутии. */
+  /** Триъгълници за тези мрежи в един кадър; при гъста публика радиусът се свива дотам. */
+  people: number;
+  /** До това разстояние от камерата столовете имат дебелина. */
   seat: number;
   /** Отвъд `thinFrom` се рисува само `thin` от публиката. */
   thin: number;
@@ -20,9 +22,9 @@ export interface Detailing {
 }
 
 export const DETAIL: Record<QualityTier, Detailing> = {
-  low: { near: 5.5, fine: 2, mid: 0, seat: 9, thin: 0.65, thinFrom: 30, phones: 0.5, stage: 1 },
-  medium: { near: 8, fine: 3, mid: 14, seat: 16, thin: 1, thinFrom: Infinity, phones: 0.8, stage: 2 },
-  high: { near: 13, fine: 5, mid: 50, seat: 40, thin: 1, thinFrom: Infinity, phones: 1, stage: 3 },
+  low: { near: 9, fine: 2.2, mid: 4.5, people: 36_000, seat: 9, thin: 0.75, thinFrom: 30, phones: 0.5, stage: 1 },
+  medium: { near: 16, fine: 3.6, mid: 9, people: 100_000, seat: 16, thin: 1, thinFrom: Infinity, phones: 0.8, stage: 2 },
+  high: { near: 28, fine: 5.5, mid: 16, people: 300_000, seat: 40, thin: 1, thinFrom: Infinity, phones: 1, stage: 3 },
 };
 
 /**

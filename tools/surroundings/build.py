@@ -479,8 +479,8 @@ def find_trees(near, buildings, roads, cfg, clear):
     return sorted(out, key=lambda t: t[0] ** 2 + t[1] ** 2)
 
 
-def light_map(cfg, lights, buildings, roads):
-    """Карта на светлината в местни координати. R: лампите по земята, G: сянка до сградите, B: улично платно."""
+def light_map(cfg, lights, buildings, roads, trees):
+    """Карта на светлината в местни координати. R: лампите по земята, G: сянка до сградите и под дърветата, B: улично платно."""
     half, n = cfg["lightHalf"], cfg["lightPixels"]
     res = 2 * half / n
     j, i = np.mgrid[0:n, 0:n]
@@ -508,6 +508,8 @@ def light_map(cfg, lights, buildings, roads):
     solid = mask([b["p"] for b in buildings])
     pool *= 1 - 0.8 * solid
     shade = 1 - np.clip(0.75 * g(solid, 3 / res) + 0.45 * g(solid, 8 / res), 0, 1) * 0.85
+    crowns = g(mask([Point(x, z).buffer(r * 1.15) for x, z, r, *_ in trees]), 1.5 / res)
+    shade *= 1 - 0.45 * crowns * (1 - solid)
     road = g(mask([LineString(r["a"]).buffer(WIDTH[r["cls"]] / 2 + 0.5) for r in roads if r["cls"] != "service"]), 0.45)
     out = np.dstack([np.sqrt(np.clip(pool / 1.6, 0, 1)), shade, road])
     return Image.fromarray((out * 255 + 0.5).astype(np.uint8))
@@ -571,7 +573,7 @@ def main():
     lights = lamps(roads, cfg, clear, solid.union(clear.buffer(-8)))
     trees = find_trees(near, buildings, roads, cfg, clear)
     paths = chain(roads, cfg["carRadius"])
-    chart = light_map(cfg, lights, buildings, roads)
+    chart = light_map(cfg, lights, buildings, roads, trees[: cfg["treeLimit"]])
 
     hexed = lambda c: "%02x%02x%02x" % tuple(int(v) for v in np.clip(c, 0, 255))
     how = [b["how"] for b in buildings]
@@ -587,16 +589,18 @@ def main():
         "trees": [[round(x * 10), round(z * 10), round(r * 10), round(h * 10), hexed(c)] for x, z, r, h, c in trees[: cfg["treeLimit"]]],
     }
     f = io.BytesIO()
-    chart.save(f, "WEBP", quality=62, method=6)
+    chart.save(f, "WEBP", quality=40, method=6)
     kb = cfg["budgetKB"]
     around = far_weight((near.e - near.w) / 2)
     made = {
         "turn": cfg["turn"],
         "near": square(cfg, cfg["near"]) | {
+            "tiny": out.write("near-tiny", "webp", encode(near, [256, 384], kb["tiny"][0] * 1000, "near-tiny", near_weight)),
             "low": out.write("near-low", "webp", encode(near, [1024, 1280, 1536, 2048], kb["low"][0] * 1000, "near-low", near_weight)),
             "high": out.write("near-high", "webp", encode(near, [2048, 3072, 4096], kb["high"][0] * 1000, "near-high", near_weight)),
         },
         "far": square(cfg, cfg["far"]) | {
+            "tiny": out.write("far-tiny", "webp", encode(far, [192, 256], kb["tiny"][1] * 1000, "far-tiny", around)),
             "low": out.write("far-low", "webp", encode(far, [768, 1024, 1280], kb["low"][1] * 1000, "far-low", around)),
             "high": out.write("far-high", "webp", encode(far, [1024, 1536, 2048], kb["high"][1] * 1000, "far-high", around)),
         },

@@ -18,7 +18,7 @@
   "serviceLampRadius": 420,
   "lightHalf": 1450,
   "lightPixels": 1024,
-  "budgetKB": { "low": [235, 95], "high": [850, 330] },
+  "budgetKB": { "tiny": [18, 13], "low": [190, 90], "high": [265, 245] },
   "photoCredit": "© „ГИС-София“ ЕООД / Столична община, Ортофотоплан 2024, CC BY 4.0 (преобразувана)",
   "credits": [
     {

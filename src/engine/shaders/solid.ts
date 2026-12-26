@@ -55,17 +55,3 @@ void main(){
   gl_FragColor=vec4(finish(c*k*mix(.03+.5*led,1.,max(up,smoothstep(1.,9.,far)))),1.);
 }`;
 
-/** Градът и земята извън залата. */
-export const GROUND_VERT = /* glsl */ `
-varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`;
-export const GROUND_FRAG =
-  FINISH +
-  /* glsl */ `
-uniform vec4 uGround;varying vec3 p;
-void main(){
-  float r=length(p.xz-uGround.xy),e=(r-uGround.z)/24.;
-  vec3 c=vec3(.05,.042,.052)+vec3(.13,.075,.05)*exp(-e*e);
-  if(abs(p.x-uGround.w)<11.)c=vec3(.085,.075,.08);
-  c*=1.-smoothstep(90.,520.,r);
-  gl_FragColor=vec4(finish(srgb(c+vec3(.027,.023,.035))),1.);
-}`;

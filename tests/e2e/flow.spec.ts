@@ -80,6 +80,8 @@ test('секторът и мястото се избират с докосван
   const id = new URL(page.url()).searchParams.get('sector')!;
   await expect(stepPanel(page, 'sector').getByRole('heading')).toHaveText(new RegExp(`^(Сектор|Зона) ${id}$`));
 
+  // Докосване до 400 ms след скока на камерата се брои за втората половина на двоен клик и не избира място.
+  await page.waitForTimeout(500);
   expect(await tapCanvas(page, 'seat', hasTouch)).toBe(true);
   await expectUrl(page, { sector: id, row: expect.stringMatching(/^\d+$/), seats: expect.stringMatching(/^\d+-\d+$/) });
   await expect(stepPanel(page, 'seat').getByTestId('price')).toHaveText(money(centsIn(concert, id) * 2));

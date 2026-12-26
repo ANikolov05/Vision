@@ -167,9 +167,6 @@
       }
     ]
   },
-  "exterior": {
-    "cityLights": 260
-  },
   "stands": [
     {
       "id": "north",

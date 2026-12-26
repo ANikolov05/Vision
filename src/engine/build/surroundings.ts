@@ -1,18 +1,19 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, FloatType, Group, InstancedBufferAttribute,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, DataTexture, FloatType, Group, InstancedBufferAttribute,
   InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, NearestFilter, Points, RGBAFormat,
   ShaderMaterial, ShapeUtils, Sphere, Texture, Vector2, Vector3, Vector4,
-  type IUniform, type Object3D, type PerspectiveCamera, type ShaderMaterialParameters, type WebGLRenderer,
+  type IUniform, type PerspectiveCamera, type ShaderMaterialParameters, type WebGLRenderer,
 } from 'three';
 import type { Surroundings as Data, Venue } from '../../schema';
 import { runInChunks } from '../core/chunks';
 import { Disposer } from '../core/disposer';
 import { definesOf, type Materials } from '../core/Materials';
-import { boundsOf, noise } from '../core/math';
+import { boundsOf, clamp, noise } from '../core/math';
 import {
   HOUSE_FRAG, HOUSE_VERT, LAND_FRAG, LAND_VERT, LIGHTS_FRAG, LIGHTS_VERT, PATH_POINTS, TREE_FRAG, TREE_VERT,
 } from '../shaders/city';
 import type { QualityTier } from '../types';
+import { buildForecourt, HALF } from './forecourt';
 
 /** Височина в дм, откъде е, вид, двускатен покрив, цвят на покрива, външен контур, дворове. */
 type House = [number, 0 | 1 | 2, 0 | 1 | 2 | 3, 0 | 1, string, number[], ...number[][]];
@@ -39,6 +40,7 @@ const AMOUNT: Record<QualityTier | 'least', { houses: number; trees: number; lam
 /** Радиус, до който има земя; отвъд него е небето. */
 const EDGE = 2900;
 const DOME = 5200;
+const UP = [0, 1, 0];
 const EVERYWHERE = new Sphere(new Vector3(), DOME * 1.5);
 
 /** Фасадите не се виждат отгоре, затова цветовете им са измислени: мазилки и бетон. */
@@ -62,31 +64,64 @@ export function unpack(ring: readonly number[]): Vector2[] {
   return out;
 }
 
-/** Всички сгради в една геометрия. `cx`, `cz` е центърът на залата в дм; `ends` е краят на всяка в индекса. */
+type Corner = (p: Vector2, y: number, n: readonly number[]) => number;
+type Face = (a: number, b: number, c: number) => void;
+
+const hasRidge = ([, , , pitched, , outer]: House): boolean => pitched === 1 && outer.length === 8;
+
+/**
+ * Всички сгради в една геометрия. `cx`, `cz` е центърът на залата в дм; `ends` е краят на всяка в индекса.
+ * Броят се знае предварително, затова се пише направо в готовите масиви: телефонът няма дълга последна стъпка.
+ */
 export function* buildHouses(list: readonly House[], cx: number, cz: number): Generator<void, { geometry: BufferGeometry; ends: number[] }, void> {
-  const at: number[] = [];
-  const wall: number[] = [];
-  const tint: number[] = [];
-  const face: number[] = [];
-  const index: number[] = [];
+  let [vertices, corners] = [0, 0];
+  for (const house of list) {
+    const [, , , , , ...rings] = house;
+    const n = rings.reduce((sum, ring) => sum + ring.length / 2, 0);
+    // Стени и покрив: 4 наклонени страни, или равен с най-много n + 2 · дворове − 2 триъгълника.
+    vertices += n * 4 + (hasRidge(house) ? 14 : n);
+    corners += n * 6 + (hasRidge(house) ? 18 : (n + 2 * rings.length - 4) * 3);
+  }
+  const at = new Int16Array(vertices * 4);
+  const wall = new Int16Array(vertices * 4);
+  const tint = new Uint8Array(vertices * 4);
+  const face = new Int8Array(vertices * 4);
+  const index = vertices > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
   const ends: number[] = [];
-  const vertex = (x: number, y: number, z: number, h: number, u: number, kind: number, seed: number, c: readonly number[], n: readonly number[]) => {
-    at.push(x + cx, y, z + cz, h);
-    wall.push(u, 0, kind, seed);
-    tint.push(c[0]!, c[1]!, c[2]!, 255);
-    face.push(n[0]! * 127, n[1]! * 127, n[2]! * 127, 0);
-    return at.length / 4 - 1;
+  let [v, end] = [0, 0];
+  const push: Face = (a, b, c) => {
+    index[end++] = a;
+    index[end++] = b;
+    index[end++] = c;
   };
-  const up = [0, 1, 0];
+  yield;
 
   let k = 0;
-  for (const [h, , kind, pitched, roof, ...packed] of list) {
+  for (const house of list) {
+    const [h, , kind, , roof, ...packed] = house;
     const seed = Math.floor(noise(k, 3) * 255);
     const palette = kind === 1 ? GLASS : WALLS;
-    const side = rgb(palette[Math.floor(noise(k, 4) * palette.length)]!.slice(1));
     const tone = 0.82 + 0.3 * noise(k, 5);
-    const colour = side.map((c) => Math.min(255, c * tone));
+    const side = rgb(palette[Math.floor(noise(k, 4) * palette.length)]!.slice(1)).map((c) => Math.min(255, Math.round(c * tone)));
     const top = rgb(roof);
+    const vertex = (x: number, y: number, z: number, u: number, what: number, c: readonly number[], nx: number, ny: number, nz: number) => {
+      const i = v * 4;
+      at[i] = Math.round(x + cx);
+      at[i + 1] = Math.round(y);
+      at[i + 2] = Math.round(z + cz);
+      at[i + 3] = h;
+      wall[i] = Math.round(u);
+      wall[i + 2] = what;
+      wall[i + 3] = seed;
+      tint[i] = c[0]!;
+      tint[i + 1] = c[1]!;
+      tint[i + 2] = c[2]!;
+      tint[i + 3] = 255;
+      face[i] = Math.round(nx * 127);
+      face[i + 1] = Math.round(ny * 127);
+      face[i + 2] = Math.round(nz * 127);
+      return v++;
+    };
     const rings = packed.map(unpack);
 
     for (const ring of rings) {
@@ -95,46 +130,48 @@ export function* buildHouses(list: readonly House[], cx: number, cz: number): Ge
         const b = ring[(i + 1) % ring.length]!;
         const len = a.distanceTo(b);
         // Дворовете са описани в обратна посока на контура, затова и техните стени гледат навън.
-        const n = [(b.y - a.y) / len, 0, (a.x - b.x) / len];
-        const i0 = vertex(a.x, 0, a.y, h, u, kind, seed, colour, n);
-        vertex(b.x, 0, b.y, h, u + len, kind, seed, colour, n);
-        vertex(b.x, h, b.y, h, u + len, kind, seed, colour, n);
-        vertex(a.x, h, a.y, h, u, kind, seed, colour, n);
-        index.push(i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2);
+        const [nx, nz] = [(b.y - a.y) / len, (a.x - b.x) / len];
+        const i0 = vertex(a.x, 0, a.y, u, kind, side, nx, 0, nz);
+        vertex(b.x, 0, b.y, u + len, kind, side, nx, 0, nz);
+        vertex(b.x, h, b.y, u + len, kind, side, nx, 0, nz);
+        vertex(a.x, h, a.y, u, kind, side, nx, 0, nz);
+        push(i0, i0 + 2, i0 + 1);
+        push(i0, i0 + 3, i0 + 2);
         u += len;
       });
     }
 
     const [outer, ...yards] = rings;
-    const flat = (p: Vector2, y = h, n: readonly number[] = up) => vertex(p.x, y, p.y, h, 0, 9, seed, top, n);
-    if (pitched && outer!.length === 4) hipped(outer!, h, flat, index);
+    const flat: Corner = (p, y, n) => vertex(p.x, y, p.y, 0, 9, top, n[0]!, n[1]!, n[2]!);
+    if (hasRidge(house)) hipped(outer!, h, flat, push);
     else {
-      const base = outer!.map((p) => flat(p));
-      for (const yard of yards) base.push(...yard.map((p) => flat(p)));
+      const points = rings.flat();
+      const base = v;
+      for (const p of points) flat(p, h, UP);
       for (const [a, b, c] of ShapeUtils.triangulateShape(outer!, yards) as [number, number, number][]) {
         // Посоката зависи от библиотеката; лицето трябва да е нагоре.
-        const [p, q, r] = [a, b, c].map((i) => at.slice(base[i]! * 4, base[i]! * 4 + 3));
-        const cross = (q![0]! - p![0]!) * (r![2]! - p![2]!) - (q![2]! - p![2]!) * (r![0]! - p![0]!);
-        if (cross > 0) index.push(base[a]!, base[c]!, base[b]!);
-        else index.push(base[a]!, base[b]!, base[c]!);
+        const [p, q, r] = [points[a]!, points[b]!, points[c]!];
+        const cross = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+        if (cross > 0) push(base + a, base + c, base + b);
+        else push(base + a, base + b, base + c);
       }
     }
-    ends.push(index.length);
-    if (++k % 24 === 0) yield;
+    ends.push(end);
+    if (++k % 12 === 0) yield;
   }
 
   const g = new BufferGeometry();
-  g.setAttribute('at', new BufferAttribute(Int16Array.from(at, Math.round), 4));
-  g.setAttribute('wall', new BufferAttribute(Int16Array.from(wall, Math.round), 4));
-  g.setAttribute('tint', new BufferAttribute(Uint8Array.from(tint, Math.round), 4, true));
-  g.setAttribute('face', new BufferAttribute(Int8Array.from(face, Math.round), 4, true));
-  g.setIndex(at.length / 4 > 65535 ? new BufferAttribute(Uint32Array.from(index), 1) : new BufferAttribute(Uint16Array.from(index), 1));
+  g.setAttribute('at', new BufferAttribute(at, 4));
+  g.setAttribute('wall', new BufferAttribute(wall, 4));
+  g.setAttribute('tint', new BufferAttribute(tint, 4, true));
+  g.setAttribute('face', new BufferAttribute(face, 4, true));
+  g.setIndex(new BufferAttribute(end < index.length ? index.subarray(0, end) : index, 1));
   g.boundingSphere = EVERYWHERE;
   return { geometry: g, ends };
 }
 
 /** Четирискатен покрив върху правоъгълник: билото е по дългата ос. */
-function hipped(q: Vector2[], h: number, flat: (p: Vector2, y: number, n: readonly number[]) => number, index: number[]): void {
+function hipped(q: Vector2[], h: number, flat: Corner, push: Face): void {
   const [a, b, c, d] = q[0]!.distanceTo(q[1]!) >= q[1]!.distanceTo(q[2]!) ? [q[0]!, q[1]!, q[2]!, q[3]!] : [q[1]!, q[2]!, q[3]!, q[0]!];
   const width = b.distanceTo(c);
   const rise = Math.min(width * 0.32, 32);
@@ -147,8 +184,8 @@ function hipped(q: Vector2[], h: number, flat: (p: Vector2, y: number, n: readon
     const k = rise / (width / 2);
     const normal = [((t.y - p.y) / len) * k, 1, ((p.x - t.x) / len) * k].map((v) => v / Math.hypot(k, 1));
     const [i, j, ...top] = [flat(p, h, normal), flat(t, h, normal), ...ridge.map((v) => flat(v, h + rise, normal))];
-    index.push(i!, top[0]!, j!);
-    if (top[1] !== undefined) index.push(i!, top[1], top[0]!);
+    push(i!, top[0]!, j!);
+    if (top[1] !== undefined) push(i!, top[1], top[0]!);
   };
   slope(a, b, s, r);
   slope(b, c, s);
@@ -209,10 +246,10 @@ function buildTrees(list: CityModel['trees'], cx: number, cz: number): Instanced
 }
 
 /** Пътищата, разделени на равни отсечки: ред за път, колона за точка. */
-function pathTable(roads: CityModel['roads'], cx: number, cz: number): { table: DataTexture; length: number[] } {
+function* pathTable(roads: CityModel['roads'], cx: number, cz: number): Generator<void, { table: DataTexture; length: number[] }, void> {
   const data = new Float32Array(PATH_POINTS * roads.length * 4);
   const length: number[] = [];
-  roads.forEach(([, , ...flat], row) => {
+  for (const [row, [, , ...flat]] of roads.entries()) {
     const pts: Vector2[] = [];
     for (let i = 0; i + 1 < flat.length; i += 2) pts.push(new Vector2(flat[i]! / 10 + cx, flat[i + 1]! / 10 + cz));
     const run = [0];
@@ -224,10 +261,13 @@ function pathTable(roads: CityModel['roads'], cx: number, cz: number): { table: 
       const s = (k / (PATH_POINTS - 1)) * total;
       while (j < pts.length - 1 && run[j]! < s) j++;
       const t = (s - run[j - 1]!) / (run[j]! - run[j - 1]! || 1);
-      const p = pts[j - 1]!.clone().lerp(pts[j]!, t);
-      data.set([p.x, 0, p.y, 0], (row * PATH_POINTS + k) * 4);
+      const [a, b] = [pts[j - 1]!, pts[j]!];
+      const i = (row * PATH_POINTS + k) * 4;
+      data[i] = a.x + (b.x - a.x) * t;
+      data[i + 2] = a.y + (b.y - a.y) * t;
     }
-  });
+    if (row % 8 === 7) yield;
+  }
   const table = new DataTexture(data, PATH_POINTS, roads.length, RGBAFormat, FloatType);
   table.minFilter = table.magFilter = NearestFilter;
   table.needsUpdate = true;
@@ -235,12 +275,12 @@ function pathTable(roads: CityModel['roads'], cx: number, cz: number): { table: 
 }
 
 /** Първо колите, разбъркани по пътищата, после лампите от залата навън. */
-function buildLights(model: CityModel, length: readonly number[], cx: number, cz: number): { geometry: BufferGeometry; cars: number; lamps: number } {
+function* buildLights(model: CityModel, length: readonly number[], cx: number, cz: number): Generator<void, { geometry: BufferGeometry; cars: number; lamps: number }, void> {
   // Главните улици имат повече ленти и повече коли.
   const lanes = [3, 2, 2, 1];
   const weight = model.roads.map(([cls], i) => length[i]! * lanes[cls!]!);
   const sum = weight.reduce((a, b) => a + b, 0);
-  const cars = model.roads.length ? AMOUNT.high.cars : 0;
+  const cars = Math.min(AMOUNT.high.cars, Math.round(length.reduce((a, b) => a + b, 0) / 22));
   const lamps = model.lamps.length / 3;
   const pos = new Float32Array((cars + lamps) * 3);
   const run = new Float32Array((cars + lamps) * 4);
@@ -255,6 +295,7 @@ function buildLights(model: CityModel, length: readonly number[], cx: number, cz
     const speed = [15, 12, 11, 9][cls!]! * (0.8 + 0.4 * noise(i, 23));
     run.set([row, noise(i, 24), speed / length[row]!, offset], i * 4);
   }
+  yield;
   for (let i = 0; i < lamps; i++) {
     const [x, z, power] = model.lamps.slice(i * 3, i * 3 + 3) as [number, number, number];
     pos.set([x / 10 + cx, power > 80 ? 9 : 6, z / 10 + cz], (cars + i) * 3);
@@ -297,57 +338,91 @@ export interface OutsideFrame {
   still: boolean;
 }
 
+type Maps = [near: Texture, far: Texture, light: Texture];
+
+/** Всичко, което се рисува отвън, построено на парчета. */
+function* buildParts(model: CityModel, cx: number, cz: number) {
+  const houses = model.buildings.length ? yield* buildHouses(model.buildings, cx * 10, cz * 10) : null;
+  yield;
+  const { table, length } = yield* pathTable(model.roads, cx, cz);
+  yield;
+  const lights = yield* buildLights(model, length, cx, cz);
+  yield;
+  return { houses, table, lights, trees: buildTrees(model.trees, cx * 10, cz * 10) };
+}
+
 /**
- * Истинската околност на залата. Файловете се свалят след първия показан изглед отвън; дотогава,
- * и ако нещо не се зареди, стои `fallback`. Качването във видеокартата е по една текстура на кадър.
+ * Околността на залата: истинската по `data`, иначе неутрален площад, нарисуван на място. Идва на три
+ * стъпки: гола земя по здрач в първия кадър, груба снимка, после пълната със сградите. Файловете се
+ * свалят след първия показан изглед отвън, а качването във видеокартата е по една текстура на кадър.
  */
 export class Surroundings {
   readonly group = new Group();
-  /** Нарисувана ли е истинската околност в последния кадър. */
+  /** Вижда ли се снимката в последния кадър, дори само в ъгъла му. */
   shown = false;
   private stop = new AbortController();
   private owner = new Disposer();
   private state: 'idle' | 'loading' | 'warming' | 'ready' | 'failed' = 'idle';
   private jobs: ((f: OutsideFrame) => void)[] = [];
-  private since = 0;
+  /** Кога са дошли снимката и сградите: от тогава се проявяват. */
+  private since = { photo: Infinity, city: Infinity };
   private wanted = false;
   /** Пипнал ли е човекът страницата. */
   private met = false;
   private own: Record<string, IUniform>;
+  private land: Mesh | null = null;
   private houses: { mesh: Mesh; ends: number[] } | null = null;
   private trees: Mesh<InstancedBufferGeometry> | null = null;
   private lights: { points: Points; cars: number; lamps: number } | null = null;
   private far = 0;
 
   constructor(
-    private readonly data: Data,
-    venue: Venue,
+    private readonly data: Data | undefined,
+    private readonly venue: Venue,
     private readonly mats: Materials,
     owner: Disposer,
-    private readonly fallback: readonly Object3D[],
     private readonly wake: () => void,
   ) {
     const b = boundsOf(venue.shell.outer);
-    const a = (data.turn * Math.PI) / 180;
+    const a = ((data?.turn ?? 0) * Math.PI) / 180;
     const { flare } = venue.shell;
-    const square = ({ west, north, size }: Data['near']) => ({ value: new Vector4(west, north, size, 0) });
+    const painted = { west: -HALF, north: HALF, size: HALF * 2 };
+    const square = ({ west, north, size }: Pick<Data['near'], keyof typeof painted>) => ({ value: new Vector4(west, north, size, 0) });
     this.own = {
       uNearMap: { value: null },
       uFarMap: { value: null },
       uLightMap: { value: null },
       uPaths: { value: null },
-      uNearAt: square(data.near),
-      uFarAt: square(data.far),
-      uTurn: { value: new Vector3(Math.cos(a), Math.sin(a), data.light.half) },
+      uNearAt: square(data?.near ?? painted),
+      uFarAt: square(data?.far ?? painted),
+      uTurn: { value: new Vector3(Math.cos(a), Math.sin(a), data?.light.half ?? HALF) },
       uCityAt: { value: new Vector2(b.cx, b.cz) },
       // Посока запад в осите на залата.
       uSunset: { value: new Vector2(-Math.cos(a), -Math.sin(a)) },
       uHall: { value: new Vector4(b.cx, b.cz, ((b.x1 - b.x0) / 2) * flare, ((b.z1 - b.z0) / 2) * flare) },
+      // Откъде докъде земята се губи в мъглата.
+      uReach: { value: data ? new Vector2(1700, EDGE - 50) : new Vector2(HALF * 0.55, HALF * 1.25) },
+      uPhoto: { value: 0 },
       uShown: { value: 0 },
     };
-    this.group.visible = false;
     this.group.matrixAutoUpdate = false;
     owner.add(this);
+    this.lay();
+  }
+
+  /** Земята и небето: има ги от първия кадър. */
+  private lay(): void {
+    const { x, y } = (this.own.uCityAt as IUniform<Vector2>).value;
+    this.land = this.add(new Mesh(buildLand(x, y), this.material(LAND_VERT, LAND_FRAG)), 5);
+  }
+
+  private add<T extends Mesh | Points>(o: T, order: number): T {
+    o.frustumCulled = false;
+    o.matrixAutoUpdate = false;
+    o.renderOrder = order;
+    this.owner.add(o.geometry);
+    this.group.add(o);
+    return o;
   }
 
   private material(vertexShader: string, fragmentShader: string, extra: ShaderMaterialParameters = {}): ShaderMaterial {
@@ -360,53 +435,37 @@ export class Surroundings {
   /** Вика се всеки кадър преди рисуването. */
   frame(f: OutsideFrame): void {
     const { camera } = f;
+    if (f.visible && !this.land) this.lay();
     this.wanted = f.visible && !f.passing;
-    if (this.wanted && this.state === 'idle') {
-      this.state = 'loading';
-      const { signal } = this.stop;
-      const start = () => {
-        if (signal.aborted) return;
-        // Докато чака, човекът може вече да е на мястото си; следващият изглед отвън ще поиска пак.
-        if (this.wanted) void this.load(f.tier);
-        else this.state = 'idle';
-      };
-      // Без видеокарта всяка картинка се качва от процесора: само ако човекът пипне страницата.
-      if (this.mats.look.tier || this.met) later(start);
-      else
-        touched(() => {
-          this.met = true;
-          start();
-        }, signal);
-    }
+    if (this.wanted && this.state === 'idle') this.begin(f.tier);
     if (f.visible && this.state === 'warming') {
       // По една стъпка на кадър, за да не се усети качването.
       this.jobs.shift()?.(f);
       if (this.jobs.length) this.wake();
-      else {
-        this.state = 'ready';
-        this.since = performance.now();
-      }
+      else this.state = 'ready';
     }
-    const ready = this.state === 'ready';
-    this.shown = ready && f.visible;
-    this.group.visible = this.shown;
-    for (const o of this.fallback) o.visible = f.visible && !ready;
-    // Хоризонтът е много по-далече от условния град.
+    this.group.visible = f.visible;
+    const photo = this.appear('uPhoto', this.since.photo, 400, f);
+    const city = this.appear('uShown', this.since.city, 500, f);
+    this.shown = f.visible && photo > 0 && this.framed(camera);
+    // Хоризонтът е много по-далече от всичко в залата.
     this.far ||= camera.far;
-    const far = this.shown ? DOME * 1.6 : this.far;
+    const far = f.visible ? DOME * 1.6 : this.far;
     if (camera.far !== far) {
       camera.far = far;
       camera.updateProjectionMatrix();
     }
-    if (!this.shown) return;
-    const shown = this.own.uShown as IUniform<number>;
-    if (shown.value < 1) {
-      shown.value = f.still ? 1 : Math.min(1, (performance.now() - this.since) / 700);
-      this.wake();
-    }
     const n = AMOUNT[this.mats.look.tier ? f.tier : 'least'];
-    if (this.houses) this.houses.mesh.geometry.setDrawRange(0, this.houses.ends[Math.min(n.houses, this.houses.ends.length) - 1] ?? 0);
-    if (this.trees) this.trees.geometry.instanceCount = Math.min(n.trees, this.trees.geometry.getAttribute('tree').count);
+    for (const o of this.group.children) o.visible = o === this.land || city > 0;
+    if (this.houses) {
+      const { mesh, ends } = this.houses;
+      (mesh.material as ShaderMaterial).transparent = city < 1;
+      mesh.geometry.setDrawRange(0, ends[Math.min(n.houses, ends.length) - 1] ?? 0);
+    }
+    if (this.trees) {
+      (this.trees.material as ShaderMaterial).transparent = city < 1;
+      this.trees.geometry.instanceCount = Math.min(n.trees, this.trees.geometry.getAttribute('tree').count);
+    }
     if (this.lights) {
       const { points, cars, lamps } = this.lights;
       // Точките са подредени: коли, после лампи. Колите се режат отпред, лампите отзад.
@@ -415,58 +474,135 @@ export class Surroundings {
     }
   }
 
-  private async load(tier: QualityTier): Promise<void> {
+  /** Има ли в кадъра земя извън залата: отблизо над сектор се вижда само вътрешността. */
+  private framed(camera: PerspectiveCamera): boolean {
+    const { x, y, z, w } = (this.own.uHall as IUniform<Vector4>).value;
+    const { roof } = this.venue.shell;
+    const eye = camera.position;
+    const p = new Vector3();
+    for (let i = 0; i < 25; i++) {
+      p.set((i % 5) / 2 - 1, Math.floor(i / 5) / 2 - 1, 0.5).unproject(camera).sub(eye);
+      if (p.y >= 0) return true;
+      const open = [roof, 0].every((h) => {
+        const t = (h - eye.y) / p.y;
+        return Math.abs(eye.x + p.x * t - x) > z || Math.abs(eye.z + p.z * t - y) > w;
+      });
+      if (open) return true;
+    }
+    return false;
+  }
+
+  /** Докъде е проявяването на нещо, дошло в момента `since`. */
+  private appear(key: 'uPhoto' | 'uShown', since: number, ms: number, f: OutsideFrame): number {
+    const u = this.own[key] as IUniform<number>;
+    if (since === Infinity || u.value === 1 || !f.visible) return u.value;
+    u.value = f.still ? 1 : clamp((performance.now() - since) / ms, 0.01, 1);
+    if (u.value < 1) this.wake();
+    return u.value;
+  }
+
+  private begin(tier: QualityTier): void {
+    this.state = 'loading';
     const { signal } = this.stop;
+    const start = () => {
+      if (signal.aborted) return;
+      // Докато чака, човекът може вече да е на мястото си; следващият изглед отвън ще поиска пак.
+      if (this.wanted) void this.load(tier);
+      else this.state = 'idle';
+    };
+    if (this.data && this.since.photo === Infinity) void this.sketch(this.data);
+    // Без видеокарта всяка картинка се качва от процесора: само ако човекът пипне страницата.
+    if (this.mats.look.tier || this.met || !this.data) later(start);
+    else
+      touched(() => {
+        this.met = true;
+        start();
+      }, signal);
+  }
+
+  private hang([near, far, light]: readonly [Texture, Texture, Texture?]): void {
+    const own = this.own as Record<string, IUniform<unknown>>;
+    own.uNearMap!.value = near;
+    own.uFarMap!.value = far;
+    if (light) own.uLightMap!.value = light;
+    this.since.photo = Math.min(this.since.photo, performance.now());
+    // Без видеокарта кадърът е скъп: снимката влиза със следващия, който и без това ще се рисува.
+    if (this.mats.look.tier || this.met) this.wake();
+  }
+
+  /** Грубата снимка, 30 KB: стои, докато дойде пълната. */
+  private async sketch({ near, far }: Data): Promise<void> {
+    const { signal } = this.stop;
+    try {
+      const maps = await Promise.all([picture(near.tiny, signal, false), picture(far.tiny, signal, false)]);
+      if (signal.aborted || this.since.photo < Infinity) return maps.forEach((m) => m.image.close());
+      for (const m of maps) this.owner.add(m);
+      this.hang(maps);
+    } catch {
+      // Пълната снимка се сваля отделно.
+    }
+  }
+
+  private async sources(tier: QualityTier, signal: AbortSignal): Promise<{ model: CityModel; maps: Maps } | null> {
+    if (!this.data) {
+      const made = await runInChunks(buildForecourt(this.venue, tier === 'high' ? 2048 : 1024), () => signal.aborted, 8);
+      if (!made) return null;
+      const texture = (canvas: HTMLCanvasElement) => {
+        const t = new CanvasTexture(canvas);
+        t.flipY = false;
+        t.anisotropy = 8;
+        return t;
+      };
+      const photo = texture(made.photo);
+      return { model: made.model, maps: [photo, photo, texture(made.light)] };
+    }
     const { near, far, light, model } = this.data;
     const size = tier === 'high' ? 'high' : 'low';
-    const [cx, cz] = [(this.own.uCityAt as IUniform<Vector2>).value.x, (this.own.uCityAt as IUniform<Vector2>).value.y];
-    try {
-      const [json, ...maps] = await Promise.all([
-        get(model, signal).then((r) => r.json() as Promise<CityModel>),
-        picture(near[size], signal, true),
-        picture(far[size], signal, true),
-        picture(light.src, signal, false),
-      ]);
-      if (signal.aborted) return maps.forEach((m) => m.image.close());
-      for (const m of maps) this.owner.add(m);
-      const houses = await runInChunks(buildHouses(json.buildings, cx * 10, cz * 10), () => signal.aborted, 8);
-      if (!houses) return maps.forEach((m) => m.image.close());
-      const { table, length } = pathTable(json.roads, cx, cz);
-      const lights = buildLights(json, length, cx, cz);
-      const [n, f, l] = maps as [Texture<ImageBitmap>, Texture<ImageBitmap>, Texture<ImageBitmap>];
-      const own = this.own as Record<string, IUniform<unknown>>;
-      Object.assign(own.uNearMap!, { value: n });
-      Object.assign(own.uFarMap!, { value: f });
-      Object.assign(own.uLightMap!, { value: l });
-      Object.assign(own.uPaths!, { value: this.owner.add(table) });
+    const [json, ...maps] = await Promise.all([
+      get(model, signal).then((r) => r.json() as Promise<CityModel>),
+      picture(near[size], signal, true),
+      picture(far[size], signal, true),
+      picture(light.src, signal, false),
+    ]);
+    return { model: json, maps };
+  }
 
-      const add = <T extends Mesh | Points>(o: T, order: number): T => {
-        o.frustumCulled = false;
-        o.matrixAutoUpdate = false;
-        o.renderOrder = order;
-        this.owner.add(o.geometry);
-        this.group.add(o);
-        return o;
+  private async load(tier: QualityTier): Promise<void> {
+    const { signal } = this.stop;
+    const { x: cx, y: cz } = (this.own.uCityAt as IUniform<Vector2>).value;
+    try {
+      const got = await this.sources(tier, signal);
+      if (!got) return;
+      const maps = new Set(got.maps);
+      const close = () => {
+        for (const { image } of maps) if (image instanceof ImageBitmap) image.close();
       };
-      this.houses = { mesh: add(new Mesh(houses.geometry, this.material(HOUSE_VERT, HOUSE_FRAG)), 4), ends: houses.ends };
-      this.trees = add(new Mesh(buildTrees(json.trees, cx * 10, cz * 10), this.material(TREE_VERT, TREE_FRAG)), 4);
-      add(new Mesh(buildLand(cx, cz), this.material(LAND_VERT, LAND_FRAG)), 5);
+      if (signal.aborted) return close();
+      for (const m of maps) this.owner.add(m);
+      const parts = await runInChunks(buildParts(got.model, cx, cz), () => signal.aborted, 8);
+      if (!parts) return close();
+      this.own.uPaths!.value = this.owner.add(parts.table);
+      const { houses, trees, lights } = parts;
+      if (houses) this.houses = { mesh: this.add(new Mesh(houses.geometry, this.material(HOUSE_VERT, HOUSE_FRAG)), 4), ends: houses.ends };
+      this.trees = this.add(new Mesh(trees, this.material(TREE_VERT, TREE_FRAG)), 4);
       const glow = this.material(LIGHTS_VERT, LIGHTS_FRAG, { blending: AdditiveBlending, depthWrite: false, transparent: true });
-      this.lights = { points: add(new Points(lights.geometry, glow), 9), cars: lights.cars, lamps: lights.lamps };
+      this.lights = { points: this.add(new Points(lights.geometry, glow), 9), cars: lights.cars, lamps: lights.lamps };
 
       this.jobs = [
-        ...[n, f, l].map((t) => (o: OutsideFrame) => {
-          o.renderer.initTexture(t);
-          t.image.close();
-        }),
+        ...[...maps].map((t) => (o: OutsideFrame) => o.renderer.initTexture(t)),
         ...this.group.children.map((o) => (q: OutsideFrame) => {
           q.renderer.compile(o, q.camera);
         }),
+        () => {
+          close();
+          this.hang(got.maps);
+          this.since.city = performance.now();
+        },
       ];
       this.state = 'warming';
       this.wake();
     } catch {
-      // Остава условният град. Без съобщение: залата е цяла и без околността.
+      // Остава земята по здрач. Без съобщение: залата е цяла и без околността.
       if (!signal.aborted) this.state = 'failed';
     }
   }
@@ -480,9 +616,11 @@ export class Surroundings {
     this.stop = new AbortController();
     this.owner.dispose();
     this.group.clear();
-    this.houses = this.trees = this.lights = null;
+    this.land = this.houses = this.trees = this.lights = null;
     this.jobs = [];
-    this.own.uShown!.value = 0;
+    for (const key of ['uNearMap', 'uFarMap', 'uLightMap', 'uPaths'] as const) this.own[key]!.value = null;
+    this.own.uPhoto!.value = this.own.uShown!.value = 0;
+    this.since = { photo: Infinity, city: Infinity };
     this.state = 'idle';
   }
 }

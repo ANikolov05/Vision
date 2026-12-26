@@ -11,7 +11,7 @@ const CITY =
   FINISH +
   /* glsl */ `
 uniform sampler2D uNearMap,uFarMap,uLightMap;
-uniform vec4 uNearAt,uFarAt;uniform vec3 uTurn;uniform vec2 uCityAt,uSunset;uniform vec4 uHall;uniform float uShown;
+uniform vec4 uNearAt,uFarAt;uniform vec3 uTurn;uniform vec2 uCityAt,uSunset;uniform vec4 uHall;uniform float uShown,uPhoto;
 uniform sampler2D uDetail;
 const vec3 LAMP=vec3(1.,.6,.3)*1.25;
 /** Снимката, линейно. Близката се прелива в далечната, без да се вижда ръб. */
@@ -20,7 +20,8 @@ vec3 photo(vec2 q){
   vec2 a=vec2(e.x-uNearAt.x,uNearAt.y-e.y)/uNearAt.z,b=vec2(e.x-uFarAt.x,uFarAt.y-e.y)/uFarAt.z;
   vec2 m=min(a,1.-a);float k=smoothstep(.0,.09,min(m.x,m.y));
   vec3 c=mix(texture2D(uFarMap,b).rgb,texture2D(uNearMap,a).rgb,k);
-  c=srgb(c);
+  // Докато снимката дойде, земята е еднообразна.
+  c=srgb(mix(vec3(.42,.41,.37),c,uPhoto));
   // Дневното слънце топли снимката; привечер цветовете са по-студени и приглушени.
   return max(mix(vec3(dot(c,vec3(.25,.65,.1))),c,1.12),0.)*vec3(.95,1.02,1.08);
 }
@@ -28,7 +29,7 @@ vec3 photo(vec2 q){
 vec3 lamps(vec2 q){
   vec2 t=(q-uCityAt)/(2.*uTurn.z)+.5,m=min(t,1.-t);
   vec3 l=texture2D(uLightMap,t).rgb;float k=smoothstep(0.,.06,min(m.x,m.y));
-  return vec3(l.r*l.r*1.6*k,mix(1.,l.g,k),l.b*k);
+  return mix(vec3(0.,1.,0.),vec3(l.r*l.r*1.6*k,mix(1.,l.g,k),l.b*k),uShown);
 }
 /** Небето: топла ивица на запад, синьо нагоре. */
 vec3 sky(vec3 d){
@@ -54,9 +55,9 @@ varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*viewMatrix*ve
 export const LAND_FRAG =
   CITY +
   /* glsl */ `
-varying vec3 p;
+varying vec3 p;uniform vec2 uReach;
 void main(){
-  if(p.y>0.){gl_FragColor=vec4(finish(sky(normalize(p-cameraPosition))*uShown),1.);return;}
+  if(p.y>0.){gl_FragColor=vec4(finish(sky(normalize(p-cameraPosition))),1.);return;}
   vec3 a=photo(p.xz),l=lamps(p.xz);
   // Асфалтът на снимката е изсветлен от слънцето. Привечер платното е най-тъмното по земята.
   a*=mix(vec3(1.),vec3(.40,.43,.49),smoothstep(.25,.75,l.z));
@@ -71,8 +72,8 @@ void main(){
   c+=a*vec3(1.,.7,.48)*.16*exp(-d*.05);
   c*=1.-.6*exp(-d*.3);
   float r=length(p.xz-uCityAt);
-  c=mix(far(c,p),sky(vec3(p.x-cameraPosition.x,0.,p.z-cameraPosition.z)),smoothstep(1700.,2850.,r));
-  gl_FragColor=vec4(finish(c*uShown),1.);
+  c=mix(far(c,p),sky(vec3(p.x-cameraPosition.x,0.,p.z-cameraPosition.z)),smoothstep(uReach.x,uReach.y,r));
+  gl_FragColor=vec4(finish(c),1.);
 }`;
 
 /**
@@ -120,7 +121,7 @@ void main(){
     l.x*=exp(-p.y*.14);
   }
   vec3 light=evening(N)*open+LAMP*l.x*.8;
-  gl_FragColor=vec4(finish(far(a*light+e,p)*uShown),1.);
+  gl_FragColor=vec4(finish(far(a*light+e,p)),uShown);
 }`;
 
 /** Корони на дървета: общ купол, поставен според `tree` (x, z, радиус, височина в дм). */
@@ -128,7 +129,7 @@ export const TREE_VERT = /* glsl */ `
 attribute vec4 tree;attribute vec3 tint;
 varying vec3 p,n,c;varying float up;
 void main(){
-  float s=fract(tree.x*.0137+tree.y*.0071)*6.283,k=.86+.28*fract(sin(dot(position.xz+tree.xy,vec2(12.9,78.2)))*437.5);
+  float s=fract(tree.x*.0137+tree.y*.0071)*6.283,k=.76+.42*fract(sin(dot(position.xz+tree.xy,vec2(12.9,78.2)))*437.5);
   vec2 d=mat2(cos(s),sin(s),-sin(s),cos(s))*position.xz;
   p=vec3(tree.x+d.x*tree.z*k,position.y*tree.w*mix(1.,k,.6),tree.y+d.y*tree.z*k)*.1;
   n=vec3(d.x,position.y*.9-.15,d.y);c=tint;up=position.y;
@@ -142,17 +143,19 @@ void main(){
   // Краят на короната е назъбен от листата, а не ръб на многоъгълник.
   vec3 V=normalize(cameraPosition-p);float t=smoothstep(.25,.75,normalize(n).y);
   vec2 k=mix(texture2D(uDetail,vec2(p.x-p.z,p.y*1.3)*.21).rg,texture2D(uDetail,p.xz*.21).rg,t)-.5;
-  if(dot(normalize(n),V)<.3+k.x*1.6)discard;
+  // Кичури листа около 1,5 м: издутини със сянка помежду им.
+  vec3 q=p*2.1+k.xyx*3.,s=sin(q),o=cos(q);float f=s.x*o.y+s.y*o.z+s.z*o.x;
+  if(dot(normalize(n),V)<.33-f*.17+k.x*1.5)discard;
   float l=lamps(p.xz).x;
-  vec3 N=normalize(n+vec3(k.x,k.x+k.y,k.y)*1.6);
+  vec3 N=normalize(normalize(n)-.55*vec3(o.x*o.y-s.z*s.x,o.y*o.z-s.x*s.y,o.z*o.x-s.y*s.z)+vec3(k.x,k.x+k.y,k.y)*1.4);
   vec3 a=srgb(c);
 #if TIER>1
   // Върхът на короната носи самата снимка: така горите приличат на истинските, а не на топчета.
-  a=mix(a,photo(p.xz),.75*smoothstep(.1,.6,up));
+  a=mix(a,photo(p.xz),.5*smoothstep(.1,.6,up));
 #endif
-  a*=1.2+2.*k.x+k.y;
-  vec3 light=evening(N)*mix(.35,1.05,smoothstep(.1,.9,up))+LAMP*l*.75*exp(-p.y*.12);
-  gl_FragColor=vec4(finish(far(a*light,p)*uShown),1.);
+  a*=vec3(1.05,1.22,.86)*(1.25+.42*f+2.*k.x+k.y);
+  vec3 light=evening(N)*mix(.3,1.45,smoothstep(.05,.95,up))+LAMP*l*.75*exp(-p.y*.12);
+  gl_FragColor=vec4(finish(far(a*light,p)),uShown);
 }`;
 
 /**

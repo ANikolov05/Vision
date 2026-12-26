@@ -126,14 +126,15 @@ const AerialPhoto = z.strictObject({
   west: z.number(),
   north: z.number(),
   size: positive,
-  /** За телефон и за голям екран. */
+  /** Груба, за първия кадър; после за телефон и за голям екран. */
+  tiny: Asset,
   low: Asset,
   high: Asset,
 });
 
 /**
  * Истинската околност: въздушна снимка и сгради. Прави се от tools/surroundings и не се пише на ръка.
- * Без нея, или ако файловете не се заредят, около залата е условен нощен град.
+ * Без нея около залата е неутрален площад без адрес.
  */
 export const Surroundings = z.strictObject({
   /** На колко градуса от изток към север сочи оста +x на залата. */
@@ -168,12 +169,9 @@ export const Venue = z
     stage: Stage,
     exterior: z
       .strictObject({
-        cityLights: z.number().int().min(0).max(4000).default(0),
-        /** Булевард край залата: разстояние по x от центъра. */
-        roadX: z.number().optional(),
         surroundings: Surroundings.optional(),
       })
-      .default({ cityLights: 0 }),
+      .default({}),
     stands: z.array(z.strictObject({ id: z.string().min(1), name: Localized })).min(1),
     sectors: z.array(Sector).min(1),
     theme: Theme,

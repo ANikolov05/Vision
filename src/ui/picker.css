@@ -629,6 +629,9 @@
   background: none;
   border: 2px solid var(--taken);
 }
+.sp-key.is-mine {
+  background: #fff;
+}
 .sp-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
@@ -895,6 +898,14 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0 12px;
+  }
+  /* Надписите на секторите и лампите минават под главата. */
+  .sp-head::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 -20px;
+    background: linear-gradient(rgb(8 7 11 / 0.78), rgb(8 7 11 / 0.5) 72%, transparent);
   }
   .sp-hall {
     font-size: 28px;

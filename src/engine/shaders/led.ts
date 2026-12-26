@@ -7,7 +7,7 @@ export const LED_POWER = 2.3;
 /**
  * LED екран: отвлечена концертна картина с дълбочина. На големия се редуват три сцени: светлинни воали,
  * полет през светлинен тунел и слънце над вода, с едва личаща шевица отгоре. На страничните (uSide = ±1)
- * е стилизиран близък план: силует на измислен певец с насрещна светлина. Без текст, лога и истински хора.
+ * е певицата от сцената в близък план. Без текст, лога и истински хора.
  * uG: размерът на екрана в метри.
  */
 export const LED_VERT = /* glsl */ `
@@ -15,7 +15,7 @@ varying vec2 v;varying vec3 p;void main(){v=uv;p=(modelMatrix*vec4(position,1.))
 export const LED_FRAG =
   FINISH +
   /* glsl */ `
-uniform float uT,uHouse,uSide;uniform vec3 uLed,uLedB,uLedD;uniform vec2 uG;varying vec2 v;varying vec3 p;
+uniform float uT,uHouse,uSide;uniform vec3 uLed,uLedB,uLedD;uniform vec2 uG;uniform sampler2D uSinger;varying vec2 v;varying vec3 p;
 ${DISSOLVE}
 #if TIER>1
 #define VEILS 6
@@ -81,38 +81,24 @@ vec3 sunrise(vec2 q,float T){
   if(y<0.)c*=.55*exp(-m*1.2)+.12*smoothstep(.6,1.,sin(m*150./(1.+m*9.)-T*1.7+sin(q.x*9.)*1.2));
   return c+vec3(1.,.85,.7)*exp(-m*140.)*.5*exp(-q.x*q.x*2.5);
 }
-float oval(vec2 q,vec2 c,vec2 r){return (length((q-c)/r)-1.)*min(r.x,r.y);}
-float rod(vec2 q,vec2 a,vec2 b,float r){vec2 d=b-a;q-=a;return length(q-d*clamp(dot(q,d)/dot(d,d),0.,1.))-r;}
-float melt(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
-/** Силует в профил с микрофон: само обли форми, без черти на човек. */
+/** Близък план от камера: певицата (tools/people/portrait.py) пред размазаните светлини на сцената. */
 vec3 closeup(vec2 q,float T){
   q.x*=uSide;
-  vec2 g=q-vec2(.16,.10);float r=length(g),a=atan(g.y,g.x);
-  // Насрещен прожектор зад човека: ореол и лъчи, които бавно се въртят.
-  float rays=.55+.45*sin(a*13.+T*.22+1.3*sin(a*5.-T*.17));
-  vec3 c=heat(.95*exp(-r*3.4)+.24*rays*exp(-r*1.9))*smoothstep(1.35,.1,r)+uLedD*.08*smoothstep(.2,-.6,q.x);
-  c+=mix(uLedB,vec3(1.),.3)*.5*exp(-abs(r-.52)*70.);
+  vec3 c=heat(.03+.34*exp(-length(q-vec2(.34,.42))*2.6))+uLedD*.10*smoothstep(.5,-.6,q.x+q.y);
   for(int i=0;i<3;i++){
-    float f=float(i),y=q.y+.42-f*.4+.12*sin(q.x*2.6+T*.4+f*2.)+q.x*.35;
-    c+=mix(uLed,uLedB,f*.5)*exp(-abs(y)*9.)*.10;
+    // Лъчи зад нея, извън фокус.
+    float f=float(i),a=-.55+f*.5+.14*sin(T*.21+f*2.1);vec2 d=vec2(sin(a),-cos(a)),e=q-vec2(-.1+f*.22,.62);
+    float s=abs(e.x*d.y-e.y*d.x),l=max(dot(e,d),0.);
+    c+=mix(uLedB,uLedD,f*.5)*.30*exp(-s*s/(.0016+l*l*.018))*exp(-l*1.1);
   }
-  c+=dust(q*.8,T);
-  vec2 s=q*1.22-vec2(.02,-.07)+vec2(.012*sin(T*.9),.010*sin(T*1.8));
-  float head=melt(oval(s,vec2(-.03,.155),vec2(.150,.152)),oval(s,vec2(.048,.062),vec2(.104,.150)),.05);
-  head=melt(head,length(s-vec2(.166,.056))-.013,.055);
-  head=melt(head,length(s-vec2(.143,.002))-.013,.035);
-  head=melt(head,length(s-vec2(.098,-.066))-.036,.06);
-  float hair=melt(oval(s,vec2(-.085,.175),vec2(.165,.165)),rod(s,vec2(-.17,.10),vec2(-.20+.02*sin(T*.9),-.26),.095),.12);
-  float body=melt(rod(s,vec2(-.045,-.02),vec2(-.10,-.30),.070),oval(s,vec2(-.12,-.56),vec2(.40,.25)),.12);
-  float hand=melt(oval(s,vec2(.276,-.150),vec2(.060,.066)),rod(s,vec2(.275,-.20),vec2(.10,-.62),.060),.06);
-  float mic=min(length(s-vec2(.214,-.002))-.034,rod(s,vec2(.225,-.03),vec2(.292,-.20),.018));
-  float d=melt(min(melt(head,body,.05),hair),hand,.02),all_=min(d,mic),w=max(fwidth(q.y),.002);
-  // Косата е рошава по края. Тялото е почти черно: виждат се силуетът и светлината по ръба му.
-  all_+=.007*sin(s.x*90.+4.*sin(s.y*37.))*sin(s.y*70.+s.x*25.+T*.6)*smoothstep(.02,-.03,hair-.02)*smoothstep(.12,-.05,s.x);
-  float side=dot(normalize(s-vec2(-.05,.02)),vec2(.86,.5));
-  float rim=exp(all_*120.)*smoothstep(-.05,.7,side),rear=exp(all_*70.)*smoothstep(.0,-.8,side);
-  vec3 k=uLed*(.012+.05*exp(all_*9.)*smoothstep(-.4,1.,side))+uLedD*.5*rear+mix(uLedB,vec3(1.),.6)*rim*1.25;
-  return mix(c,k,smoothstep(w,-w,all_));
+  for(int i=0;i<6;i++){
+    float f=float(i),r=h1(vec2(f,3.)),R=.035+.05*h1(vec2(f,7.));vec2 e=q-vec2(-.42+.17*f,.40-.34*r)-.012*vec2(sin(T*.3+f),cos(T*.23+f));
+    c+=mix(uLedB,vec3(1.),r*.6)*(.10+.22*r)*smoothstep(R,R*.82,length(e))*(.7+.3*sin(T*.9+r*40.));
+  }
+  // Операторът я следи: кадърът леко плава.
+  vec2 s=vec2(q.x+.03+.010*sin(T*.7),q.y+.5+.006*sin(T*1.31))/vec2(1.25,1.)/1.04+vec2(.40,0.);
+  vec4 w=texture2D(uSinger,vec2(s.x,1.-s.y));
+  return mix(c,w.rgb*w.rgb*mix(vec3(1.),uLedB,.4)*.85,w.a*step(0.,s.x)*step(s.x,1.)*step(s.y,1.));
 }
 /** Стъпаловидни ромби като в шевица, 0 или 1. */
 float stitch(vec2 q){

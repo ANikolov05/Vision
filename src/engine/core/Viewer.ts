@@ -2,13 +2,14 @@ import { ColorManagement, LinearSRGBColorSpace, Mesh, Scene, Vector3, WebGLRende
 import type { Venue } from '../../schema';
 import { eyeOf, focusOf, SeatStatus, type SeatMap } from '../../seatmap';
 import { buildContent, type Content } from '../build/content';
-import { buildExterior, type Exterior } from '../build/exterior';
 import { buildHall } from '../build/hall';
+import { Surroundings } from '../build/surroundings';
 import {
   WebGLUnavailable, type QualityTier, type SceneState, type View, type Viewer as ViewerApi, type ViewerEvents,
   type ViewerOptions, type ViewerStats,
 } from '../types';
 import { CameraRig } from './CameraRig';
+import { PeopleAssets } from './Assets';
 import { breathe, runInChunks } from './chunks';
 import { Disposer } from './disposer';
 import { Input } from './Input';
@@ -23,7 +24,7 @@ interface Hall {
   venue: Venue;
   group: Group;
   inside: Object3D;
-  outside: Exterior;
+  outside: Surroundings;
   owner: Disposer;
 }
 
@@ -42,6 +43,9 @@ export class Viewer implements ViewerApi {
   private scene = new Scene();
   private rig = new CameraRig();
   private mats: Materials;
+  private people: PeopleAssets;
+  /** Без видеокарта: всички програми са готови и хората могат да дойдат, без кадърът да ги чака. */
+  private rested = false;
   private quality: Quality;
   private input: Input;
   private hall: Hall | null = null;
@@ -148,6 +152,7 @@ export class Viewer implements ViewerApi {
 
     this.hdr = canHdr(context);
     this.mats = new Materials(this.lookNow(), () => this.wake());
+    this.people = new PeopleAssets(this.mats.uniforms, this.renderer, () => void this.seatPeople());
 
     canvas.style.display = 'block';
     canvas.style.width = '100%';
@@ -204,6 +209,9 @@ export class Viewer implements ViewerApi {
         this.offscreen?.release();
         this.post?.release();
         this.mats.release();
+        this.people.release();
+        this.mats.uniforms.uShow.value = 0;
+        void this.seatPeople();
         // Обикновено браузърът връща контекста до секунда-две.
         this.lostTimer = window.setTimeout(() => this.emit('contextlost', {}), 4000);
       },
@@ -263,6 +271,7 @@ export class Viewer implements ViewerApi {
       this.compiled = true;
     }
     await breathe();
+    await runInChunks(content.seats.setPeople(this.people), stale, 5);
     if (stale()) return drop();
 
     // Преди смяната: ако състоянията са за друга подредба, старата сцена остава.
@@ -303,9 +312,13 @@ export class Viewer implements ViewerApi {
       else this.render(performance.now());
     }
     this.loadFont(content);
+    void this.seatPeople();
     // След първия кадър, за да не му пречат.
     this.mats.fetchDetail();
-    if (this.offscreen) void this.compileRest(content);
+    if (this.offscreen) void this.compileRest(content).then(() => {
+      this.rested = true;
+      this.wake();
+    });
   }
 
   private async buildHall(venue: Venue, key: string, stale: () => boolean): Promise<Hall | null> {
@@ -315,8 +328,8 @@ export class Viewer implements ViewerApi {
       owner.dispose();
       return null;
     }
-    const outside = buildExterior(venue, this.mats, owner, () => this.wake());
-    built.group.add(...outside.objects);
+    const outside = new Surroundings(venue.exterior.surroundings, venue, this.mats, owner, () => this.wake());
+    built.group.add(outside.group);
     await breathe();
     return { key, venue, ...built, outside, owner };
   }
@@ -327,7 +340,7 @@ export class Viewer implements ViewerApi {
     // Всички материали, дори тези, които сегашният режим не ползва: смяната после е без засечка.
     // Без видеокарта компилира процесорът и първият кадър не чака ненужните; те идват след него.
     const all: Object3D[] = [hall.group, content.group];
-    const any = content.seats.batches[0]?.seatGeo[0];
+    const any = content.seats.shape;
     const used = new Set<unknown>();
     for (const o of all) o.traverse((m) => used.add((m as Partial<Mesh>).material));
     const first = this.mats.list.filter((m) => !this.offscreen || used.has(m));
@@ -357,7 +370,7 @@ export class Viewer implements ViewerApi {
 
   /** Останалите програми, по една в свободно време. */
   private async compileRest(content: Content): Promise<void> {
-    const any = content.seats.batches[0]?.seatGeo[0];
+    const any = content.seats.shape;
     const { info } = this.renderer;
     for (const m of any ? this.mats.list : []) {
       await idle();
@@ -384,6 +397,15 @@ export class Viewer implements ViewerApi {
       if (!this.disposed) this.renderer.setRenderTarget(null);
       target.dispose();
     }
+  }
+
+  /** Хората, които са вече свалени, сядат по местата. */
+  private async seatPeople(): Promise<void> {
+    const { content } = this;
+    if (!content) return;
+    const stale = () => this.disposed || this.content !== content;
+    await runInChunks(content.seats.setPeople(this.people), stale, 5);
+    if (!stale()) this.wake();
   }
 
   private swap(hall: Hall, content: Content): void {
@@ -423,6 +445,7 @@ export class Viewer implements ViewerApi {
     this.hall = hall;
     this.content = content;
     this.mats.configure(venue, mode);
+    content.seats.bind();
     this.applyDetail();
 
     const p = this.pending;
@@ -449,7 +472,7 @@ export class Viewer implements ViewerApi {
   /** Първото отваряне: кратък полет от града към залата, който всяко докосване или клавиш прекъсва. */
   private enter(): void {
     if (this.still || this.rig.view.kind !== 'overview') return;
-    this.rig.enter(this.hall?.venue.exterior.surroundings !== undefined);
+    this.rig.enter(true);
     const settle = () => void this.rig.settle();
     for (const type of ['pointerdown', 'keydown', 'wheel'] as const)
       window.addEventListener(type, settle, { signal: this.stop.signal, once: true, capture: true, passive: true });
@@ -523,7 +546,7 @@ export class Viewer implements ViewerApi {
     const seat = this.rig.view.kind === 'seat';
     // Под тази височина в центъра не бива да има глави: подът на сцената или игрището.
     const sill = mode === 'concert' ? venue.stage.height + 0.25 : 0.4;
-    c.seats.setNear(seat ? this.rig.eyePoint : null, this.tmp.set(...focusOf(venue, mode)), sill, this.quality.detail);
+    c.seats.setNear(seat ? this.rig.eyePoint : null, this.tmp.set(...focusOf(venue, mode)), sill, this.quality.detail, this.rig.wedge);
   }
 
   highlightSectors(sectors: readonly number[] | null): void {
@@ -572,7 +595,7 @@ export class Viewer implements ViewerApi {
     const id = ++this.lookId;
     const now = this.mats.look;
     if (look.tier === now.tier && look.hdr === now.hdr) return;
-    const shape = this.content?.seats.batches[0]?.seatGeo[0];
+    const shape = this.content?.seats.shape;
     if (this.compiled && shape && !this.lost) {
       const next = this.mats.preview(look);
       const probe = new Scene();
@@ -657,9 +680,13 @@ export class Viewer implements ViewerApi {
     if (!this.awake) return;
     if (this.last && !this.still && !this.loading) this.quality.frame(now, now - this.last);
     if (this.offscreen) {
-      // Докато предишният кадър се рисува, новото искане чака и се слива с по-късните.
-      if (!this.offscreen.busy) void this.draw(now);
-      else this.again = true;
+      // Чак след като браузърът е копирал готовия кадър от canvas: иначе копието спира страницата и чака и новия.
+      setTimeout(() => {
+        if (!this.awake || !this.offscreen) return;
+        // Докато предишният кадър се рисува, новото искане чака и се слива с по-късните.
+        if (!this.offscreen.busy) void this.draw(now);
+        else this.again = true;
+      });
       return;
     }
     this.render(now);
@@ -696,7 +723,15 @@ export class Viewer implements ViewerApi {
     // Пробните кадри при загряване не бива да започват свалянето.
     if (!this.warming) {
       const passing = this.rig.view.kind === 'seat';
-      this.around(hall.outside.show({ visible: !inside, passing, camera, renderer: this.renderer, tier: this.quality.tier, still: this.still }));
+      // Мрежите чакат, докато някой отвори сектор, а без видеокарта, докато седне: началната страница не ги сваля.
+      const high = this.quality.tier === 'high' && !this.offscreen;
+      const close = passing || (!this.offscreen && this.rig.view.kind === 'sector');
+      if (this.rested || !this.offscreen) this.people.want(high, high || close);
+      hall.outside.frame({ visible: !inside, passing, camera, renderer: this.renderer, tier: this.quality.tier, still: this.still });
+      this.around(hall.outside.shown);
+    }
+    if (content.seats.crowd.shown && U.uShow.value < 1) {
+      U.uShow.value = this.still ? 1 : Math.min(1, U.uShow.value + dt / 0.9);
     }
     content.seats.update(camera, this.quality.detail);
     for (const o of content.gear) o.visible = this.rig.house < 1;
@@ -841,6 +876,7 @@ export class Viewer implements ViewerApi {
     for (const l of Object.values(this.listeners)) l.clear();
     this.content?.dispose();
     this.hall?.owner.dispose();
+    this.people.dispose();
     this.mats.dispose();
     this.offscreen?.release();
     this.post?.release();

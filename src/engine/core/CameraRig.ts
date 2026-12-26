@@ -113,6 +113,14 @@ export class CameraRig {
     return { w: this.W, h: this.H };
   }
 
+  /** Ширината на погледа от място, в радиани. */
+  get wedge(): number {
+    return 2 * Math.atan(Math.tan((this.fovFrom * D2R) / 2) * (this.W / this.H));
+  }
+  private get fovFrom(): number {
+    return clamp((2 * Math.atan(Math.tan(0.46) / (this.free().w / this.H))) / D2R, 50, 76);
+  }
+
   resize(w: number, h: number): void {
     this.W = w;
     this.H = h;
@@ -152,7 +160,10 @@ export class CameraRig {
    */
   private get tilt(): number {
     const city = this.venue?.exterior.surroundings !== undefined;
-    return this.compact ? (city ? 0.96 : 1.02) : city ? 0.8 : 0.86;
+    if (!this.compact) return city ? 0.8 : 0.86;
+    // В ниска свободна част по-полегатият поглед дава по-едра зала.
+    const { w, h } = this.free();
+    return (city ? 0.96 : 1.02) - 0.14 * clamp((w / h - 1.1) * 2, 0, 1);
   }
 
   /** `open`: по индекс на сектор, кои се избират. */
@@ -291,12 +302,12 @@ export class CameraRig {
 
   /**
    * Кадърът на общия изглед: на телефон секторите запълват свободната част, за да са едри мишени, на
-   * голям екран около залата остава място за града.
+   * голям екран около залата остава място за околността.
    */
-  private overview(venue: Venue): { c: Vector3; d: number } {
+  private overview(): { c: Vector3; d: number } {
     const f = this.free();
-    const city = venue.exterior.surroundings !== undefined;
-    const [w, h] = this.compact ? [0.95, 0.97] : city ? [0.66, 0.6] : [0.74, 0.7];
+    const city = this.venue?.exterior.surroundings !== undefined;
+    const [w, h] = this.compact ? [0.95, 0.97] : city ? [0.62, 0.56] : [0.7, 0.66];
     const el = this.tilt;
     const key = [f.w, f.h, this.H, el, this.home, this.hulls].join();
     if (key !== this.framed.key)
@@ -311,8 +322,7 @@ export class CameraRig {
       const c = Math.cos(pitch);
       out.position.copy(this.eye);
       out.lookAt(this.tmp.set(Math.cos(yaw) * c, Math.sin(pitch), Math.sin(yaw) * c).add(this.eye));
-      const aspect = this.free().w / this.H;
-      return clamp((2 * Math.atan(Math.tan(0.46) / aspect)) / D2R, 50, 76) * zoom;
+      return this.fovFrom * zoom;
     }
     const { az, el, z } = this.cur;
     let { c } = this.cur;
@@ -332,7 +342,9 @@ export class CameraRig {
     for (const k of ['yaw', 'pitch', 'zoom'] as const) this.look[k] += (this.wantLook[k] - this.look[k]) * chase;
 
     if (this.view.kind === 'overview' && this.venue) {
-      const goal = this.overview(this.venue);
+      // Панелите се измерват след първия кадър, а от тях зависи свободната част.
+      if (!this.touched) this.want.el = this.tilt;
+      const goal = this.overview();
       const e = this.still || !this.frame.d || this.tween ? 1 : Math.min(1, dt * 5);
       this.frame.c.lerp(goal.c, e);
       this.frame.d += (goal.d - this.frame.d) * e;

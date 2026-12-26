@@ -100,15 +100,18 @@ export class Panel {
     const more = h('button', { type: 'button', 'aria-label': t.more, 'data-testid': 'qty-more' }, '+');
     less.addEventListener('click', () => actions.quantity(-1));
     more.addEventListener('click', () => actions.quantity(1));
+    const mine = h('span', { hidden: '' }, h('i', { class: 'sp-key is-mine' }), t.seatMine);
     const s = {
       title: title(),
       price: price(),
       hint: h('p', { class: 'sp-hint' }),
+      mine,
       legend: h(
         'div',
         { class: 'sp-legend' },
         h('span', null, h('i', { class: 'sp-key is-free' }), t.seatFree),
         h('span', null, h('i', { class: 'sp-key is-taken' }), t.seatTaken),
+        mine,
       ),
       list: h('div', { class: 'sp-scroll', 'data-testid': 'seat-list' }),
       less,
@@ -375,6 +378,7 @@ export class Panel {
     setText(el.hint, `${this.#free(s, sector)}. ${hint}`);
     el.root.style.setProperty('--c', cat?.color ?? 'transparent');
     el.legend.hidden = !sector.numbered;
+    el.mine.hidden = !s.selection.some((i) => s.map.sectorOf[i] === sector.index);
     el.list.hidden = !view.list;
     setText(el.count, String(s.quantity));
     el.less.setAttribute('aria-disabled', String(s.quantity <= 1));

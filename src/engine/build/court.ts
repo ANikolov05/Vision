@@ -279,7 +279,7 @@ function basketball({ theme }: Venue, s: Pen, g: Pen): void {
     s.use(Mat.Vinyl).shadow(u(-2.6), 0, 1.6, 1.2, around);
     hoop(theme.primary, s, g, u, HOOP);
   }
-  sideline(s, g, around, theme.led, W + 1.5, 4.2);
+  sideline(s, g, around, theme.led, W + 1.5, 4.2, { r: 0.119, colors: ['#a9572b'] });
 }
 
 function hoop(pad: string, s: Pen, g: Pen, u: (fromBaseline: number) => number, center: number): void {
@@ -423,11 +423,11 @@ function volleyball({ theme }: Venue, s: Pen, g: Pen): void {
   s.use(Mat.Metal);
   for (let i = 1; i < 5; i++) s.box(0, i * 0.3, ref - 0.42 + i * 0.024, 0.66, 0.035, 0.08, METAL);
 
-  sideline(s, g, around, theme.led, W + 3.1, 4.8);
+  sideline(s, g, around, theme.led, W + 3.1, 4.8, { r: 0.105, colors: ['#e8e2d2', '#d9b23c', '#3f63a8'] });
 }
 
 /** Маса на съдиите, два реда столове за отборите и количка с топки до едната дълга страна. */
-function sideline(s: Pen, g: Pen, floor: string, accent: string, v: number, benchFrom: number): void {
+function sideline(s: Pen, g: Pen, floor: string, accent: string, v: number, benchFrom: number, ball: { r: number; colors: readonly string[] }): void {
   s.use(Mat.Vinyl).shadow(0, v + 0.05, 5.6, 0.75, floor);
   s.use(Mat.Fabric);
   s.box(0, 0.4, v, 5.4, 0.76, 0.5, DARK);
@@ -455,7 +455,7 @@ function sideline(s: Pen, g: Pen, floor: string, accent: string, v: number, benc
   for (const y of [0.32, 0.72]) {
     for (const e of [0.2, 0.4]) s.use(Mat.Metal).tube([rack - 0.62, y, v + e], [rack + 0.62, y, v + e], 0.012, 4, METAL);
     s.use(Mat.Rubber);
-    for (let i = 0; i < 5; i++) s.ball(rack - 0.5 + i * 0.25, y + 0.12, v + 0.3, 0.119, '#a9572b');
+    for (let i = 0; i < 5; i++) s.ball(rack - 0.5 + i * 0.25, y + 0.12, v + 0.3, ball.r, ball.colors[i % ball.colors.length]!);
   }
 }
 
@@ -482,6 +482,7 @@ function ring(venue: Venue, s: Pen): void {
 
   // Подиум: набрана пола, кант в основния цвят, платно върху подплатен плот.
   s.use(Mat.Fabric);
+  s.box(0, H / 2 - 0.05, 0, 2 * EDGE - 0.06, H - 0.1, 2 * EDGE - 0.06, '#15161b');
   const FOLDS = 34;
   for (let i = 0; i < 4; i++) {
     const at = (m: number, y: number, k: number): P3 => {
@@ -559,8 +560,15 @@ function ring(venue: Venue, s: Pen): void {
       s.use(Mat.Rubber).box(side * (R - 0.1), h + 0.006, side * (EDGE + 0.2 + i * 0.28), 1.2, 0.012, 0.22, DARK);
       s.use(Mat.Metal);
     }
-    for (const e of [-0.6, 0.6])
-      s.tube([side * (R - 0.1) + e, 0.6, side * (EDGE + 1.05)], [side * (R - 0.1) + e, H + 0.75, side * (EDGE + 0.12)], 0.02, 6, '#9a9da6');
+    // Парапет от двете страни: стойките стъпват на подиума и на долното стъпало.
+    for (const e of [-0.6, 0.6]) {
+      const u = side * (R - 0.1) + e;
+      const [top, low] = [side * (EDGE + 0.12), side * (EDGE + 1.05)];
+      s.tube([u, H + 0.88, top], [u, 0.2 + 0.88, low], 0.02, 6, '#9a9da6');
+      s.tube([u, H - 0.2, top], [u, H + 0.88, top], 0.02, 6, '#9a9da6');
+      s.tube([u, 0.02, low], [u, 0.2 + 0.88, low], 0.02, 6, '#9a9da6');
+      s.tube([u, H + 0.42, top], [u, 0.2 + 0.42, low], 0.014, 5, '#9a9da6');
+    }
     const color = side > 0 ? '#d8262f' : '#2f6fd8';
     s.use(Mat.Plastic).tube([side * (R + 0.35), 0.45, side * (EDGE + 0.45)], [side * (R + 0.35), 0.5, side * (EDGE + 0.45)], 0.17, 10, color, 0.16);
     s.disc(0.5, side * (R + 0.35), side * (EDGE + 0.45), 0.16, 10, color);

@@ -4,18 +4,20 @@
     "west": -800.4,
     "north": 799.6,
     "size": 1600,
-    "low": "/catalog/surroundings/arena-8888/near-low-bf4821e9da.webp",
-    "high": "/catalog/surroundings/arena-8888/near-high-f90c38792d.webp"
+    "tiny": "/catalog/surroundings/arena-8888/near-tiny-a67f1ff166.webp",
+    "low": "/catalog/surroundings/arena-8888/near-low-fadf2f2964.webp",
+    "high": "/catalog/surroundings/arena-8888/near-high-7b2c88faca.webp"
   },
   "far": {
     "west": -3000.4,
     "north": 2999.6,
     "size": 6000,
-    "low": "/catalog/surroundings/arena-8888/far-low-abf5a1cd54.webp",
-    "high": "/catalog/surroundings/arena-8888/far-high-1d80625697.webp"
+    "tiny": "/catalog/surroundings/arena-8888/far-tiny-7c44b03842.webp",
+    "low": "/catalog/surroundings/arena-8888/far-low-09af41cfda.webp",
+    "high": "/catalog/surroundings/arena-8888/far-high-e41177361f.webp"
   },
   "light": {
-    "src": "/catalog/surroundings/arena-8888/light-cafb810b94.webp",
+    "src": "/catalog/surroundings/arena-8888/light-e9dfa699c7.webp",
     "half": 1450
   },
   "model": "/catalog/surroundings/arena-8888/model-1bb860507b.json",

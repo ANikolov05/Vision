@@ -31,10 +31,10 @@ export const blend = (a: string, b: string, t: number): string => {
 
 /**
  * Мащаб на надпис, който по размер `base` е висок `cap` и широк `text` пиксела на екрана: расте,
- * докато стане четлив, но не по-широк от плоскостта си, за да не застъпва съседните.
+ * докато стане висок `legible`, но не по-широк от плоскостта си, за да не застъпва съседните.
  */
-export const labelScale = (base: number, cap: number, text: number, plate: number): number =>
-  base * Math.max(1, Math.min(9 / cap, plate / text));
+export const labelScale = (base: number, cap: number, text: number, plate: number, legible = 9): number =>
+  base * Math.max(1, Math.min(legible / cap, plate / text));
 
 export interface Bounds {
   x0: number;

@@ -22,7 +22,7 @@ describe('Venue', () => {
     expect(v.fictional).toBe(false);
     expect(v.approximate).toBe(false);
     expect(v.theme.onPrimary).toBe('#ffffff');
-    expect(v.exterior).toEqual({ cityLights: 0 });
+    expect(v.exterior).toEqual({});
     expect(v.sectors[0]!.shape).toMatchObject({ firstRow: 1, firstSeat: 1, notchRows: 0, reverseSeats: false });
   });
 

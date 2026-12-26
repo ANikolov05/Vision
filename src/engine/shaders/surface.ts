@@ -46,17 +46,17 @@ const LOOK: Record<keyof typeof Mat, [number, number, number, number]> = {
   Concrete: [0.86, 0, 0.36, 0.3],
   Plastic: [0.44, 0, 0.08, 0.1],
   Metal: [0.42, 0.75, 0.3, 0.25],
-  Wood: [0.17, 0, 0.42, 0.12],
+  Wood: [0.24, 0, 0.42, 0.1],
   Fabric: [0.95, 0, 0.5, 0.12],
   Rubber: [0.5, 0, 0.3, 0.2],
-  Stage: [0.27, 0, 0.35, 0.5],
+  Stage: [0.31, 0, 0.35, 0.36],
   Gloss: [0.12, 0, 0, 0.1],
   Glass: [0.06, 0, 0, 0],
-  Lacquer: [0.19, 0, 0.05, 0.1],
-  Floor: [0.29, 0, 0.26, 0.34],
+  Lacquer: [0.26, 0, 0.05, 0.1],
+  Floor: [0.4, 0, 0.26, 0.2],
   Panel: [0.62, 0, 0.1, 0.2],
   Deck: [0.55, 0.3, 0.1, 0.25],
-  Vinyl: [0.31, 0, 0.05, 0.16],
+  Vinyl: [0.42, 0, 0.05, 0.1],
 };
 
 /** Прави фуги: стъпка по двете оси, ширина (м) и колко са тъмни. */
@@ -125,7 +125,7 @@ Surf surface(float mat,vec3 color,float ao,vec3 p,inout vec3 n){
     }
   }
   s.albedo*=max(tone,.1);
-  s.rough=clamp(s.rough+(spots*.25-grain*.1)*(wood?.35:1.)*step(.001,a.w),.05,1.);
+  s.rough=clamp(s.rough+(spots*.14-grain*.08)*(wood?.35:1.)*step(.001,a.w),.05,1.);
 #if TIER>2
   if(a.z>.2&&!wood){
     // Релеф от самото зърно, без отделна карта на нормалите. Изчезва, когато зърното стане под пиксел.

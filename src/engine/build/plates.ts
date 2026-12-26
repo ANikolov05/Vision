@@ -18,8 +18,11 @@ const CAP = (0.7 * FONT) / CELL.h;
 
 /** Най-малката мишена в пиксели: по-дребните сектори се хващат и малко извън ръба си. */
 export const TARGET = 24;
-/** Под тази височина на главните букви надписът само шуми. */
-const LEGIBLE = 5.5;
+/** Желаната височина на главните букви в пиксели, и по-малките, ако не се събират. */
+const LEGIBLE = 9;
+const SMALLER = [7.6, 6.6];
+/** Под тази височина надписът само шуми. */
+const NOISE = 5.5;
 
 /** Плоскост на екрана: върхове в пиксели и дълбочина. */
 export interface Shown {
@@ -218,7 +221,7 @@ export class Plates {
     const eye = camera.position;
     const p = new Vector3();
     const k = (height / 2) * camera.projectionMatrix.elements[5]!;
-    const boxes = this.sectors.map((_, i) => {
+    const at = this.sectors.map((_, i) => {
       const depth = -p.fromArray(this.at.array, i * 4).applyMatrix4(camera.matrixWorldInverse).z;
       p.applyMatrix4(camera.projectionMatrix);
       const [x, y] = [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height];
@@ -226,16 +229,25 @@ export class Plates {
       this.shown[i] = { ring, depth };
       // Ширината на плоскостта през средата ѝ: клиновете и косите сектори са по-тесни от рамката си.
       const [x0, x1] = spanAt(ring, 1, ring.reduce((a, q) => a + q[1] / 4, 0)) ?? [0, 0];
-      const base = this.base[i]!;
-      const [cap, text] = [(k / depth) * base * LABEL_SIZE[1] * CAP, (k / depth) * base * LABEL_SIZE[0] * this.textWidth[i]!];
-      const scale = labelScale(base, cap, text, x1 - x0);
-      this.at.array[i * 4 + 3] = scale;
-      const grow = scale / base;
-      return { x, y, w: text * grow * 0.96, h: cap * grow * 1.35, rank: this.dim[i] ? 0 : cap * grow };
+      const px = (k / depth) * this.base[i]!;
+      return { x, y, plate: x1 - x0, cap: px * LABEL_SIZE[1] * CAP, text: px * LABEL_SIZE[0] * this.textWidth[i]! };
     });
-    const free = uncrowd(boxes);
+    const fit = (legible: number) => {
+      const boxes = at.map(({ x, y, plate, cap, text }, i) => {
+        const grow = labelScale(1, cap, text, plate, legible);
+        return { x, y, w: text * grow * 0.96, h: cap * grow * 1.35, grow, rank: this.dim[i] ? 0 : cap * grow };
+      });
+      return { boxes, free: uncrowd(boxes) };
+    };
+    // Когато на малък екран не се събират всички, надписите са малко по-дребни, вместо някой да изчезне.
+    let { boxes, free } = fit(LEGIBLE);
+    for (const size of SMALLER) if (free.includes(false)) ({ boxes, free } = fit(size));
     this.sectors.forEach((_, i) => {
-      const goal = free[i] ? clamp((boxes[i]!.h / 1.35 - LEGIBLE) / 1.5, 0, 1) : 0;
+      const { h, grow } = boxes[i]!;
+      const w = i * 4 + 3;
+      this.at.array[w]! += (this.base[i]! * grow - this.at.array[w]!) * step;
+      // Или се чете, или го няма: полупрозрачен надпис прилича на грешка.
+      const goal = free[i] && h / 1.35 >= NOISE - (this.seen[i]! > 0.5 ? 0.4 : 0) ? 1 : 0;
       this.seen[i]! += (goal - this.seen[i]!) * step;
       this.opacity.array[i] = this.seen[i]! * (this.dim[i] ? 0.15 : 1);
     });

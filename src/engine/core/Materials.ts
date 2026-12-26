@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping,
+  AdditiveBlending, ClampToEdgeWrapping, Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping,
   ShaderMaterial, Texture, Vector2, Vector3, Vector4, type IUniform,
 } from 'three';
 import type { ShaderMaterialParameters } from 'three';
@@ -7,17 +7,18 @@ import type { Mode, Venue } from '../../schema';
 import {
   BEAM_FRAG, BEAM_VERT, BEAMS, FIXTURE_FRAG, FIXTURE_VERT, FLARE_FRAG, FLARE_VERT, HAZE_FRAG, HAZE_VERT,
 } from '../shaders/beam';
-import { CROWD_FRAG, CROWD_VERT } from '../shaders/crowd';
+import { FAR_FRAG, FAR_VERT, PEOPLE_FRAG, PEOPLE_VERT } from '../shaders/crowd';
 import { LED_FRAG, LED_VERT } from '../shaders/led';
 import { SCREENS, SPOTS } from '../shaders/lit';
 import { LABEL_FRAG, LABEL_VERT, PLATE_FRAG, PLATE_VERT } from '../shaders/plates';
-import { CAR_VERT, CITY_VERT, PHONE_FRAG, PHONE_VERT, POINT_FRAG } from '../shaders/points';
+import { PHONE_FRAG, PHONE_VERT } from '../shaders/points';
 import { SEAT_FRAG, SEAT_VERT } from '../shaders/seat';
-import { GLOW_FRAG, GLOW_VERT, GROUND_FRAG, GROUND_VERT, SOLID_FRAG, SOLID_VERT } from '../shaders/solid';
+import { GLOW_FRAG, GLOW_VERT, SOLID_FRAG, SOLID_VERT } from '../shaders/solid';
+import singerUrl from '../people/people-singer.webp?url';
 import detailUrl from '../textures/detail.webp?url';
 import type { Disposer } from './disposer';
 import { beamAim, beamLength, GRID_SPREAD, lampGrid, ledBand, LED_MIX, linear, LIT_BEAMS, litArea, rigLights, screenLights } from './Lights';
-import { boundsOf, stageSpace } from './math';
+import { stageSpace } from './math';
 import type { Look } from './Quality';
 
 const ADD: ShaderMaterialParameters = { blending: AdditiveBlending, depthWrite: false, transparent: true };
@@ -25,9 +26,9 @@ const ADD: ShaderMaterialParameters = { blending: AdditiveBlending, depthWrite: 
 const u = <T>(value: T): IUniform<T> => ({ value });
 const many = <T>(n: number, make: () => T): IUniform<T[]> => u(Array.from({ length: n }, make));
 
-/** Средно сиво: материалите са верни и докато детайлът още се сваля. */
-const blank = () => {
-  const t = new DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
+/** Един пиксел, докато картинката се сваля. */
+const blank = (r: number, g: number, b: number, a: number) => {
+  const t = new DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
   t.needsUpdate = true;
   return t;
 };
@@ -42,9 +43,22 @@ function createUniforms() {
     uPx: u(1),
     uIn: u(0),
     uPlates: u(1),
-    uArms: u(0.3),
     uBounce: u(0.06),
-    uNear: u(new Vector4(0, -1000, 0, 0)),
+    // Местата (вж. shaders/seat.ts) и хората (core/Assets.ts). Сменят се със сцената и когато пристигнат.
+    uSeatA: u<Texture | null>(null),
+    uSeatS: u<Texture | null>(null),
+    uSeatB: u<Texture | null>(null),
+    uSector: u<Texture | null>(null),
+    uWho: u<Texture | null>(null),
+    uFar: u<Texture | null>(null),
+    uFarShade: u<Texture | null>(null),
+    uShade: u<Texture | null>(null),
+    uMask: u<Texture | null>(null),
+    uStep: u(0.001),
+    /** Появяване на хората, 0 до 1. */
+    uShow: u(0),
+    /** Накъде гледат: център и докъде се движи играта около него. */
+    uFocus: u(new Vector4()),
     // Светлина, в линейно пространство: виж shaders/lit.ts
     uSky: u(new Color()),
     uFill: u(new Color()),
@@ -72,8 +86,9 @@ function createUniforms() {
     uFloor: u(new Vector4(0, 0, 1, 0)),
     uBand: u(new Vector4()),
     uBandC: u(new Color()),
-    uDetail: u<Texture>(blank()),
-    uGround: u(new Vector4()),
+    // Средно сиво: материалите са верни и без детайла.
+    uDetail: u<Texture>(blank(128, 128, 128, 255)),
+    uSinger: u<Texture>(blank(0, 0, 0, 0)),
     uLed: u(new Color()),
     uLedB: u(new Color()),
     uLedD: u(new Color()),
@@ -104,13 +119,13 @@ export class Materials {
   readonly glow: ShaderMaterial;
   readonly seat: ShaderMaterial;
   readonly spot: ShaderMaterial;
-  readonly crowd: ShaderMaterial;
-  readonly crowdFar: ShaderMaterial;
-  readonly crowdNear: ShaderMaterial;
-  readonly ground: ShaderMaterial;
+  readonly people: ShaderMaterial;
+  /** Без текстура: предметите в ръцете. */
+  readonly peoplePlain: ShaderMaterial;
+  /** Кичурите на най-близките: ленти, изрязани по космите. */
+  readonly peopleLocks: ShaderMaterial;
+  readonly peopleFar: ShaderMaterial;
   readonly phones: ShaderMaterial;
-  readonly city: ShaderMaterial;
-  readonly cars: ShaderMaterial;
   readonly beam: ShaderMaterial;
   readonly haze: ShaderMaterial;
   readonly fixture: ShaderMaterial;
@@ -142,13 +157,12 @@ export class Materials {
     this.glow = this.make(GLOW_VERT, GLOW_FRAG, { side: DoubleSide });
     this.seat = this.make(SEAT_VERT, SEAT_FRAG);
     this.spot = this.make(SEAT_VERT, SEAT_FRAG, { defines: { MARK: 1 } });
-    this.crowd = this.make(CROWD_VERT, CROWD_FRAG);
-    this.crowdFar = this.make(CROWD_VERT, CROWD_FRAG, { defines: { FAR: 1 } });
-    this.crowdNear = this.make(CROWD_VERT, CROWD_FRAG, { defines: { NEAR: 1 } });
-    this.ground = this.make(GROUND_VERT, GROUND_FRAG);
+    this.people = this.make(PEOPLE_VERT, PEOPLE_FRAG);
+    this.peoplePlain = this.make(PEOPLE_VERT, PEOPLE_FRAG, { defines: { PLAIN: 1 } });
+    this.peopleLocks = this.make(PEOPLE_VERT, PEOPLE_FRAG, { defines: { LOCKS: 1 }, side: DoubleSide, alphaToCoverage: true });
+    // Покритието от MSAA заглажда ръба на фигурите, без да ги прави прозрачни.
+    this.peopleFar = this.make(FAR_VERT, FAR_FRAG, { alphaToCoverage: true });
     this.phones = this.make(PHONE_VERT, PHONE_FRAG, ADD);
-    this.city = this.make(CITY_VERT, POINT_FRAG, ADD);
-    this.cars = this.make(CAR_VERT, POINT_FRAG, ADD);
     this.beam = this.make(BEAM_VERT, BEAM_FRAG, { ...ADD, side: DoubleSide });
     this.haze = this.make(HAZE_VERT, HAZE_FRAG, ADD);
     this.fixture = this.make(FIXTURE_VERT, FIXTURE_FRAG);
@@ -186,9 +200,9 @@ export class Materials {
    */
   preview(look: Look): ShaderMaterial[] {
     return this.all.map((m) => {
-      const { vertexShader, fragmentShader, side, transparent, depthTest, depthWrite, blending } = m;
+      const { vertexShader, fragmentShader, side, transparent, depthTest, depthWrite, blending, alphaToCoverage } = m;
       return new ShaderMaterial({
-        uniforms: this.uniforms, vertexShader, fragmentShader, side, transparent, depthTest, depthWrite, blending,
+        uniforms: this.uniforms, vertexShader, fragmentShader, side, transparent, depthTest, depthWrite, blending, alphaToCoverage,
         defines: retune(m.defines, look),
       });
     });
@@ -209,32 +223,28 @@ export class Materials {
     this.fetchDetail();
   }
 
-  /** Сваля и декодира детайла извън главната нишка. Без видеокарта не се ползва. */
+  /** Сваля и декодира детайла и картината за екраните извън главната нишка. Без видеокарта не се ползват. */
   fetchDetail(): void {
     if (this.look.tier < 1 || this.detail !== 'none') return;
     this.detail = 'loading';
-    void (async () => {
-      try {
-        const answer = await fetch(detailUrl);
-        if (!answer.ok) throw new Error(`${answer.status}`);
-        const image = await createImageBitmap(await answer.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-        if (this.disposed) return image.close();
-        const t = new Texture(image);
-        t.flipY = false;
-        t.wrapS = t.wrapT = RepeatWrapping;
-        t.minFilter = LinearMipmapLinearFilter;
-        t.magFilter = LinearFilter;
-        t.anisotropy = 4;
-        t.needsUpdate = true;
-        this.uniforms.uDetail.value.dispose();
-        this.uniforms.uDetail.value = t;
-        this.detail = 'ready';
-        this.onReady();
-      } catch {
-        // Без детайла залата е пълна, само по-гладка. Следваща смяна на нивото пробва пак.
-        this.detail = 'none';
-      }
-    })();
+    const load = async (url: string, key: 'uDetail' | 'uSinger') => {
+      const answer = await fetch(url, { priority: 'low' });
+      if (!answer.ok) throw new Error(`${answer.status}`);
+      const image = await createImageBitmap(await answer.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+      if (this.disposed) return image.close();
+      const t = new Texture(image);
+      t.flipY = false;
+      t.wrapS = t.wrapT = key === 'uDetail' ? RepeatWrapping : ClampToEdgeWrapping;
+      t.minFilter = LinearMipmapLinearFilter;
+      t.magFilter = LinearFilter;
+      t.anisotropy = 4;
+      t.needsUpdate = true;
+      this.uniforms[key].value.dispose();
+      this.uniforms[key].value = t;
+      this.onReady();
+    };
+    // Без тях залата е пълна, само по-гладка. Следваща смяна на нивото пробва пак.
+    void Promise.all([load(detailUrl, 'uDetail'), load(singerUrl, 'uSinger')]).then(() => (this.detail = 'ready'), () => (this.detail = 'none'));
   }
 
   /** Поставя светлините според залата и режима. */
@@ -245,8 +255,7 @@ export class Materials {
     const sport = mode !== 'concert';
     this.venue = venue;
     U.uSport.value = sport ? 1 : 0;
-    U.uArms.value = sport ? 0.05 : 0.3;
-    U.uBounce.value = sport ? 0.012 : 0.06;
+    U.uBounce.value = sport ? 0.004 : 0.045;
 
     U.uLed.value.copy(linear(theme.led));
     U.uLedB.value.copy(linear(theme.washB));
@@ -289,9 +298,6 @@ export class Materials {
     U.uHazeSize.value.set((58 * stage.width) / 23.7, 40);
     U.uBeam.value.x = beamLength(venue);
     U.uBeam.value.y = venue.shell.roof;
-    const b = boundsOf(venue.shell.outer);
-    const r = Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2;
-    U.uGround.value.set(b.cx, b.cz, r * 0.92, venue.exterior.roadX ?? 1e6);
     this.tick(0);
   }
 
@@ -347,6 +353,7 @@ export class Materials {
   release(): void {
     for (const m of this.all) m.dispose();
     this.uniforms.uDetail.value.dispose();
+    this.uniforms.uSinger.value.dispose();
   }
 
   dispose(): void {

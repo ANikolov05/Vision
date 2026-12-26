@@ -1,0 +1,89 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+// Хората от готовите файлове, нарисувани с GLSL от src/engine/people/shader.ts. ?s=сцена&suf=-lite&w=&h= (rel=0: без релефа)
+import * as T from 'three';
+import { decodePeople } from '/src/engine/people/decode.ts';
+import { FAR } from '/src/engine/people/format.ts';
+import { PEOPLE_FAR, PEOPLE_FAR_COLOUR, PEOPLE_HAIR, PEOPLE_LOCK, PEOPLE_MOVE, PEOPLE_SURFACE } from '/src/engine/people/shader.ts';
+
+const Q = new URLSearchParams(location.search), suf = Q.get('suf') ?? '', W = +(Q.get('w') ?? 1600), H = +(Q.get('h') ?? 900);
+const get = async (n) => new Uint8Array(await (await fetch(`/src/engine/people/${n}`)).arrayBuffer());
+const t0 = performance.now();
+const P = await decodePeople(await get(`people${suf}.bin`)); const decodeMs = performance.now() - t0;
+const tex = async (n, lv, end = suf) => { const t = await new T.TextureLoader().loadAsync(`/src/engine/people/${n}${end}.webp`); t.flipY = false; t.colorSpace = T.NoColorSpace; t.anisotropy = 4; t.minFilter = T.LinearMipmapLinearFilter; if (lv) t.maxMipLevel = lv; return t; };
+const [shade, mask, far, farShade] = await Promise.all([tex('people-shade'), tex('people-mask'), tex('people-far'), tex('people-far-shade', undefined, '-lite')]);
+const R = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(W, H); R.outputColorSpace = T.LinearSRGBColorSpace; document.body.append(R.domElement); R.setClearColor(+(Q.get('bg') ?? 0x77787f));
+const S = new T.Scene(), cam = new T.PerspectiveCamera(60, W / H, .05, 200);
+const NIGHT = [`vec3 L[3]=vec3[](normalize(vec3(.1,.35,1.)),normalize(vec3(-.8,.9,.5)),normalize(vec3(.7,.8,-.4))),K[3]=vec3[](vec3(.5,.62,1.1),vec3(.9,.35,.75),vec3(.12,.12,.16));`, 'vec3(.02)', 'vec3(.05,.055,.08)'];
+const RED = [`vec3 L[3]=vec3[](normalize(vec3(.1,.5,1.)),normalize(vec3(-.8,.9,.2)),normalize(vec3(.6,.9,-.5))),K[3]=vec3[](vec3(1.3,.2,.16),vec3(.75,.2,.95),vec3(.22,.12,.26));`, 'vec3(.03,.015,.03)', 'vec3(.09,.04,.09)'];
+const DAY = [`vec3 L[3]=vec3[](normalize(vec3(.35,1.,.35)),normalize(vec3(-.9,.7,-.5)),normalize(vec3(.5,.5,-1.))),K[3]=vec3[](vec3(1.15,1.12,1.05),vec3(.5,.52,.58),vec3(.35,.35,.36));`, 'vec3(.16,.15,.14)', 'vec3(.42,.43,.46)'];
+// За екраните до сцената: топла светлина отпред и студен ръб отзад.
+const FILM = [`vec3 L[3]=vec3[](normalize(vec3(1.,.55,.45)),normalize(vec3(.35,.9,-1.)),normalize(vec3(-1.,.5,-.75))),K[3]=vec3[](vec3(.95,.86,.76),vec3(2.2,2.,1.8),vec3(.9,1.3,2.4));`, 'vec3(.05,.045,.05)', 'vec3(.12,.12,.14)'];
+const [LAMPS, AMB0, AMB1] = { night: NIGHT, red: RED, film: FILM }[Q.get('light')] ?? DAY;
+const LIGHT = `uniform vec3 cameraPosition;
+vec3 lit(vec3 c,vec3 p,vec3 n,float ao,float r){vec3 v=normalize(cameraPosition-p),o=vec3(0.);
+ ${LAMPS}o=c*ao*mix(${AMB0},${AMB1},n.y*.5+.5);
+ for(int i=0;i<3;i++){float d=max(dot(n,L[i]),0.);vec3 h=normalize(L[i]+v);float a=r*r,nh=max(dot(n,h),0.),q=nh*nh*(a*a-1.)+1.;o+=K[i]*d*mix(ao,1.,.4)*(c+.04*a*a/(q*q*max(dot(L[i],h),.1)*4.));}
+ return o;}
+vec3 fin(vec3 c){c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);return pow(clamp(c,0.,1.),vec3(1./2.2));}`;
+const HAIR = `${PEOPLE_HAIR}/** Косата: меко, с отблясък по косъма вместо обикновения. */
+vec3 litHair(vec3 c,vec3 hair,vec3 p,vec3 n,vec3 t,float ao,float j){vec3 v=normalize(cameraPosition-p),o=c*ao*mix(${AMB0},${AMB1},n.y*.5+.5);${LAMPS}
+ for(int i=0;i<3;i++){float d=max((dot(n,L[i])+.25)/1.5625,0.);vec2 s=pplShine(t,n,v,L[i],j);float e=1.-max(dot(n,v),0.);o+=K[i]*mix(ao,1.,.4)*(c*d+s.x+s.y*hair+hair*(.5*e*e*e*max(-dot(v,L[i]),0.)));}
+ return o;}`;
+const VS = (card) => `precision highp float;in vec4 position,normal;in vec2 uv;in vec4 tag;in vec4 move;${card ? 'in vec4 flow;out vec3 vT;uniform vec3 cameraPosition;uniform float uWide;' : ''}uniform mat4 modelMatrix,viewMatrix,projectionMatrix;uniform float uStep;uniform vec3 uNeck,uHip,uShL,uShR;uniform vec4 uMove;
+out vec3 vP,vN;out vec2 vUv,vHair;out float vSky;flat out int vRegion;${PEOPLE_MOVE}${PEOPLE_LOCK}
+void main(){vec3 p=position.xyz*uStep;p=pplTurn(p,uShL,vec3(0,1,0),uMove.z*move.z);p=pplTurn(p,uShR,vec3(0,1,0),-uMove.z*move.w);p=pplTurn(p,uNeck,vec3(0,1,0),uMove.x*move.x);p=pplTurn(p,uHip,vec3(0,0,1),uMove.y*move.y);
+vec3 n=pplTurn(normal.xyz,vec3(0),vec3(0,1,0),uMove.x*move.x);vec4 w=modelMatrix*vec4(p,1);vP=w.xyz;vN=mat3(modelMatrix)*n;vUv=uv;vSky=position.w/255.;vHair=tag.yz/255.;vRegion=int(tag.x+.5);${card ? 'vT=mat3(modelMatrix)*pplTurn(flow.xyz,vec3(0),vec3(0,1,0),uMove.x*move.x);vec3 m;w.xyz+=pplLock(vN,vT,normal.w,cameraPosition-w.xyz,uWide,m);vN=m;vP=w.xyz;' : ''}gl_Position=projectionMatrix*viewMatrix*w;}`;
+const FS = (card) => `precision highp float;precision highp int;in vec3 vP,vN;in vec2 vUv,vHair;in float vSky;flat in int vRegion;uniform vec3 A[10],B[10];uniform sampler2D uShade,uMask;uniform bool uTex;uniform float uGrey;${card ? 'in vec3 vT;' : ''}out vec4 o;${PEOPLE_SURFACE}${LIGHT}${HAIR}
+${card ? `void main(){float a=pplLockAlpha(texture(uMask,vUv).r,vUv,float(textureSize(uMask,0).x));if(a<.15)discard;
+float j;vec3 c=pplLockColour(A[1],texture(uShade,vUv).g,vHair,uGrey,vUv,j);o=vec4(fin(litHair(c,A[1],vP,normalize(vN),normalize(vT),pplSky(vSky),j)),a);}` : `void main(){vec3 n=normalize(vN),c=A[vRegion];if(uTex){vec3 s=texture(uShade,vUv).rgb,m=texture(uMask,vUv).rgb;if(vRegion==0)m.r=pplStubble(m.r,vUv);${Q.get('rel') === '0' ? '' : 'n=pplNormal(n,vP,vUv,s.rb);'}c=pplColour(vRegion,c,B[vRegion],A[1],s.g,m);if(vRegion==1){float k=pplStrands(vHair);o=vec4(fin(litHair(pplGrey(c*k,vHair,uGrey),A[1],vP,n,pplFlow(vHair,vP,n),pplSky(vSky),k*2.-2.)),1);return;}}
+o=vec4(fin(vRegion==7?c*2.:lit(c,vP,n,pplSky(vSky),vRegion==1?.5:vRegion==0?.55:.8)),1);}`}`;
+const VF = `precision highp float;in vec3 position;uniform mat4 modelMatrix,viewMatrix,projectionMatrix;uniform vec3 cameraPosition,uCentre;uniform float uCol,uTall;out vec2 vUv;out vec3 vP;out mat3 vB;${PEOPLE_FAR}
+void main(){vec3 c=(inverse(modelMatrix)*vec4(cameraPosition,1)).xyz-uCentre;mat3 b;vec4 w=modelMatrix*vec4(pplCard(uCol,c,position.xy,uCentre,uTall,vUv,b),1);vB=mat3(modelMatrix)*b;vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
+const FF = `precision highp float;in vec2 vUv;in vec3 vP;in mat3 vB;uniform vec3 A[10];uniform sampler2D uFar,uFarShade;out vec4 o;${PEOPLE_FAR_COLOUR}${LIGHT}
+void main(){vec4 w=texture(uFar,vUv);if(w.a<.45)discard;vec3 s=texture(uFarShade,vUv).rgb;o=vec4(fin(lit(pplFarColour(w,s.g,A[0],A[1],A[2],A[3]),vP,pplFarNormal(vB,s.rb),1.,.8)),1);}`;
+const lin = (h) => { const c = new T.Color(); c.setStyle('#' + h, T.SRGBColorSpace); return new T.Vector3(c.r, c.g, c.b); };
+const rng = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+const SK = ['f0c9ae', 'e3b18f', 'd79f7c', 'b97e58', '8a5a3c', '5c3a28', 'e8c0a6'], HA = ['1c1512', '2e2018', '4a3222', '6d4a2c', 'a07a48', '8d8a86', 'c9c4bc', '5a2a1c'];
+const TO = [['b23a34', 'f0ece4'], ['2f4a78', 'e6e2da'], ['d9d5cd', '39424e'], ['3b3f45', 'd8d4cc'], ['5e7a56', 'f1ead8'], ['b9803a', '2b2a2c'], ['7a4a6e', 'efe3ee'], ['8fa9bf', 'f4f4f2'], ['24262b', 'b5b0a6'], ['4e8c8a', 'f0ead8']], BO = [['33415e', 'c8a56a'], ['22252c', '888888'], ['6b6256', 'dddddd'], ['4a5a78', 'c8a56a'], ['3a3a3e', 'aaaaaa']];
+const GREY = { f3: .12, m2: .1, m6: .05 };
+const WHO = { f1: [0, 4], f2: [5, 0], f3: [1, 2], f4: [6, 5], f5: [1, 0], f6: [3, 1], m1: [0, 3], m2: [2, 1], m3: [6, 5], m4: [5, 0], m5: [1, 0], m6: [2, 2] };
+function palette(seed, who) { const r = rng(seed * 7919 + 1); r(); const p = (a) => a[Math.floor(r() * a.length)], [s, h] = WHO[who], t = p(TO), b = p(BO), hair = lin(HA[h]);
+  return { A: [lin(SK[s]), hair, lin(t[0]), lin(b[0]), lin(p(['2a2a2e', 'd6d4d0', '5a4030'])), lin(p(['d8d6d0', '2b2d33', '9aa0a6'])), lin('0c0c0e'), lin('9db4e8'), lin('b0522a'), lin('b9b4a6')], B: [hair, hair.clone().multiplyScalar(1.5), lin(t[1]), lin(b[1]), lin('d0cec8'), lin('888888'), lin('333333'), lin('ffffff'), lin('e8d8b8'), lin('eeeeee')] }; }
+const GEO = new Map(); let tris = 0;
+function geo(l) { let g = GEO.get(l); if (g) return g; g = new T.BufferGeometry(); const b = (a, n, z) => new T.BufferAttribute(a, n, z); g.setAttribute('position', b(l.position, 4)); g.setAttribute('normal', b(l.normal, 4, true)); g.setAttribute('uv', l.topology.uv ? b(l.topology.uv, 2, true) : b(new Float32Array(l.topology.count * 2), 2)); g.setAttribute('tag', b(l.topology.tag, 4)); g.setAttribute('move', b(l.topology.move, 4, true)); g.setIndex(b(l.topology.index, 1)); if (l.flow) g.setAttribute('flow', b(l.flow, 4, true)); GEO.set(l, g); return g; }
+const mesh = (who, pose, kind = 'seat') => P.meshes.find((m) => m.who === who && m.kind === kind && m.pose === pose) ?? P.meshes.find((m) => m.who === who && m.kind === kind);
+function add(m, x, y, z, yaw, lod, seed, mv = [0, 0, 0, 0]) { const pal = palette(seed, m.who), l = m.lods[lod] ?? m.lods[1];
+  for (const [s, uTex] of [[l, true], [m.prop, false], [lod < 2 && Q.get('cards') !== '0' ? m.cards : null, true]]) { if (!s) continue; const card = s === m.cards; const u = { uStep: { value: P.step }, uTex: { value: uTex }, uShade: { value: shade }, uMask: { value: mask }, A: { value: pal.A }, B: { value: pal.B }, uMove: { value: new T.Vector4(...mv) }, uNeck: { value: new T.Vector3(...m.pivots.neck) }, uHip: { value: new T.Vector3(...m.pivots.hip) }, uShL: { value: new T.Vector3(...m.pivots.shoulderL) }, uShR: { value: new T.Vector3(...m.pivots.shoulderR) } };
+    const o = new T.Mesh(geo(s), new T.RawShaderMaterial({ glslVersion: T.GLSL3, vertexShader: VS(card), fragmentShader: FS(card), uniforms: { ...u, uWide: { value: lod ? 1.5 : 1 }, uGrey: { value: GREY[m.who] ?? 0 } }, side: card ? T.DoubleSide : T.FrontSide, alphaToCoverage: card })); o.position.set(x, y, z); o.rotation.y = yaw * Math.PI / 180; o.frustumCulled = false; if (card) o.onBeforeRender = () => o.geometry.setDrawRange(0, s.draw[lod]); S.add(o); tris += (card ? s.draw[lod] : s.topology.index.length) / 3; } }
+const quad = new T.BufferGeometry(); quad.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); quad.setIndex([0, 1, 2, 0, 2, 3]);
+function card(i, x, y, z, yaw, seed) { const f = P.far[i], pal = palette(seed, f.who), o = new T.Mesh(quad, new T.RawShaderMaterial({ glslVersion: T.GLSL3, vertexShader: VF, fragmentShader: FF, uniforms: { A: { value: pal.A }, uFar: { value: far }, uFarShade: { value: farShade }, uCol: { value: i }, uTall: { value: f.height }, uCentre: { value: new T.Vector3(...f.centre) } } })); o.position.set(x, y, z); o.rotation.y = yaw * Math.PI / 180; o.frustumCulled = false; S.add(o); tris += 2; }
+const flat = (c) => new T.RawShaderMaterial({ glslVersion: T.GLSL3, vertexShader: 'precision highp float;in vec3 position,normal;uniform mat4 modelMatrix,viewMatrix,projectionMatrix;out vec3 vP,vN;void main(){vec4 w=modelMatrix*vec4(position,1);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: `precision highp float;in vec3 vP,vN;out vec4 o;${LIGHT}void main(){o=vec4(fin(lit(vec3(${c}),vP,normalize(vN),.9,.7)),1);}` });
+const seatM = flat('.03,.035,.05'), stepM = flat('.16,.16,.165'); const box = (w, h, d, x, y, z, m) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x, y, z); S.add(o); };
+const chair = (x, y, z) => { box(.46, .06, .42, x, y + .43, z, seatM); box(.45, .44, .05, x, y + .68, z - .235, seatM); };
+const SEATS = [['f1', 'relaxed'], ['m1', 'forward'], ['f2', 'clap'], ['m2', 'relaxed'], ['f3', 'lap'], ['m3', 'lap'], ['f4', 'relaxed'], ['m4', 'cheer'], ['f5', 'phone'], ['m5', 'forward'], ['f6', 'relaxed'], ['m6', 'lap']];
+const look = (e, a, fov) => { cam.fov = fov; cam.position.set(...e); cam.updateProjectionMatrix(); cam.lookAt(...a); }; const shot = () => R.render(S, cam);
+/** Мрежа от малки кадри: по един човек във всеки. */
+function grid(cols, list, each) { R.setScissorTest(true); const w = W / cols, h = H / Math.ceil(list.length / cols); R.autoClear = true; list.forEach((it, k) => { S.clear(); cam.aspect = w / h; each(it, k); const x = (k % cols) * w, y = H - h * (1 + Math.floor(k / cols)); R.setViewport(x, y, w, h); R.setScissor(x, y, w, h); shot(); }); }
+const lod = +(Q.get('lod') ?? 0);
+const SCENES = {
+  heads: () => { const D = +(Q.get('d') ?? 1), side = Q.get('a') ?? 'back', L = lod || (D > (Q.get('sw') ?? 2.2) ? 1 : 0); grid(+(Q.get('cols') ?? 6), SEATS.filter(([w]) => !Q.get('who') || Q.get('who').split(',').includes(w)), ([w, p], k) => {
+    const m = mesh(w, p === 'cheer' ? 'relaxed' : p), e = m.pivots.head, turn = { back: [8, -10, 14, -6][k % 4], side: k % 2 ? 84 : -84, front: [160, 200, 172, 190][k % 4], q: k % 2 ? 48 : -48 }[side], a = turn * Math.PI / 180;
+    add(m, 0, 0, 0, turn, L, k + 3); chair(0, 0, 0); const x = e[0] * Math.cos(a) + e[2] * Math.sin(a), z = e[2] * Math.cos(a) - e[0] * Math.sin(a), y = e[1] - (D < 1.5 ? .02 : .1); look([x, y + .12 * D, z - D], [x, y, z], +(Q.get('fov') ?? 25)); }); },
+  backs: () => grid(4, SEATS, ([w, p], k) => { add(mesh(w, p), 0, 0, 0, [-9, 5, 12, -4][k % 4], lod, k + 3); chair(0, 0, 0); look([0, 1.5, -1.6], [0, 1.02, 0], 40); }),
+  sides: () => grid(4, SEATS, ([w, p], k) => { add(mesh(w, p), 0, 0, 0, k % 2 ? 80 : -75, lod, k + 3); look([0, 1.3, 1.25], [0, .98, 0], 42); }),
+  faces: () => grid(4, SEATS, ([w, p], k) => { const m = mesh(w, p), e = m.pivots.head, a = [-18, 14, 22, -10][k % 4] * Math.PI / 180; add(m, 0, 0, 0, a * 180 / Math.PI, lod, k + 3); const x = e[0] * Math.cos(a) + e[2] * Math.sin(a), z = e[2] * Math.cos(a) - e[0] * Math.sin(a); look([x, e[1] + .05, z + .95], [x, e[1] + .02, z], 36); }),
+  block: () => { const r = rng(+(Q.get('seed') ?? 5)), ms = P.meshes.filter((m) => m.kind === 'seat'); for (let y = 0; y < 5; y++) { box(16, .3, .85, 0, -y * .3 - .15, y * .85, stepM); for (let c = -6; c <= 6; c++) { if (y === 0 && c === 0) continue; const x = c * .5; chair(x, -y * .3, y * .85); const l = ms.filter((m) => y > 1 || m.pose !== 'cheer'); add(l[Math.floor(r() * l.length)], x + r() * .04, -y * .3, y * .85, r() * 14 - 7, y > 2 ? 1 : 0, Math.floor(r() * 9999), [(r() - .5) * .5, (r() - .5) * .06, .06, 0]); } } look([.0, 1.62, -1.0], [.0, .55, 3.2], 62); },
+  lods: () => { [['f1', 'relaxed'], ['m2', 'relaxed'], ['f2', 'clap'], ['f5', 'lap'], ['m3', 'lap']].forEach(([w, p], k) => { for (let l = 0; l < 3; l++) { add(mesh(w, p), k * 2.6 + l * .8, 0, 0, 25, l, k + 3); add(mesh(w, p), k * 2.6 + l * .8, -1.55, 0, 200, l, k + 3); } }); look([5.6, -.2, 22], [5.6, -.2, 0], 17); },
+  far: () => { [0, 2, 5, 7, 8, 14, 16, 17].forEach((i, k) => { const f = P.far[i]; [20, 200].forEach((a, j) => { add(mesh(f.who, f.pose, f.kind) ?? mesh(f.who, f.pose), k * 1.7, -j * 2.3, 0, a, 1, k + 3); card(i, k * 1.7 + .8, -j * 2.3, 0, a, k + 3); }); }); look([6.3, -.3, 24], [6.3, -.3, 0], 20); },
+  crowd: () => { const r = rng(3), ms = P.meshes.filter((m) => m.kind === 'seat'), N = +(Q.get('rows') ?? 26), up = Q.get('up') ? 1 : -1; // up: насрещната трибуна
+    for (let y = 0; y < N; y++) { const Y = up * y * .3, Z = up > 0 ? 9 + y * .85 : y * .85; box(40, .3, .85, 0, Y - .15, Z, stepM); for (let c = -Math.min(28, 7 + y); c <= Math.min(28, 7 + y); c++) { if (!y && !c && up < 0) continue; const x = c * .5, D = Math.hypot(x, Z + 1); if (D < 14) chair(x, Y, Z); if (r() < .06) continue; const s = Math.floor(r() * 9999), yaw = r() * 16 - 8 + (up > 0 ? 180 : 0); if (D > (Q.get('sw') ?? 13)) card(Math.floor(r() * 14), x, Y, Z, yaw, s); else { const l = ms.filter((m) => y > 1 || m.pose !== 'cheer'); add(l[Math.floor(r() * l.length)], x, Y, Z, yaw, D < 3.2 ? 0 : D < 7 ? 1 : 2, s, [(r() - .5) * .5, (r() - .5) * .06, .06, 0]); } } } look([0, 1.62, -1], up > 0 ? [0, 3.4, 12] : [0, -1.1, 6], 58); },
+  standing: () => { const r = rng(8); box(30, .1, 20, 0, -.05, -4, stepM); P.meshes.filter((m) => m.kind === 'stand').forEach((m, k) => add(m, (k % 6 - 2.5) * .8 + Math.floor(k / 6) * .35, 0, -Math.floor(k / 6) * .9, r() * 40 - 20, lod, k + 5)); look([.4, 1.7, 5.2], [0, .95, 0], 40); },
+  // Певицата в близък план: от два кадъра, на черно и на бяло, portrait.py прави people-singer.webp.
+  portrait: () => { const m = P.meshes.find((x) => x.pose === 'singer'); add(m, 0, 0, 0, +(Q.get('yaw') ?? 28), 0, 6); const o = S.children[0].material.uniforms; o.A.value[2] = lin('cfc8bb'); o.B.value[2] = lin('cfc8bb'); const e = m.pivots.head; look([e[0] + .1, e[1] - .3, e[2] + 2.2], [e[0] + +(Q.get('x') ?? .09), e[1] - .08, e[2]], 14.5); },
+  band: () => { box(30, .1, 20, 0, -.05, -4, stepM); for (const [w, p, x, z, a] of [['f5', 'singer', 0, 1.2, 0], ['m6', 'guitar', -1.7, .5, 12], ['m4', 'bass', 1.75, .4, -14], ['f3', 'keys', -2.6, -1.2, 24], ['m5', 'drums', .45, -1.4, 0]]) add(P.meshes.find((m) => m.who === w && m.pose === p), x, 0, z, a, lod, p.length + 1); look([.8, 1.5, 7.2], [-.1, .95, 0], 32); },
+};
+SCENES[Q.get('s') ?? 'backs'](); cam.aspect = W / H; if (!['backs', 'sides', 'faces', 'heads'].includes(Q.get('s') ?? 'backs')) { cam.updateProjectionMatrix(); shot(); }
+document.title = `готово ${Math.round(tris)} триъгълника, декодиране ${Math.round(decodeMs)} ms, програми ${R.info.programs.map((p) => p.diagnostics?.runnable === false ? 'ГРЕШКА' : 'ок').join(' ')}`;
+</script>

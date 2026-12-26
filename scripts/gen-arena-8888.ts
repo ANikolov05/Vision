@@ -135,7 +135,7 @@ const venue: VenueInput = {
       { width: 6.4, height: 8, at: [19, 8.2, 2.4], turn: -20 },
     ],
   },
-  exterior: { cityLights: 2600, roadX: -96, surroundings },
+  exterior: { surroundings },
   stands: [
     { id: 'A', name: { bg: 'Трибуна A', en: 'Stand A' } },
     { id: 'B', name: { bg: 'Трибуна B', en: 'Stand B' } },

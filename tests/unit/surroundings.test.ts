@@ -20,7 +20,9 @@ describe.each(real)('околността на %s', (_, venue, s) => {
 
   it('файловете съществуват и са в бюджета', () => {
     const kb = (url: string) => statSync(file(url)).size / 1000;
-    for (const url of [s.near.low, s.near.high, s.far.low, s.far.high, s.light.src]) expect(existsSync(file(url)), url).toBe(true);
+    for (const url of [s.near.tiny, s.near.low, s.near.high, s.far.tiny, s.far.low, s.far.high, s.light.src]) expect(existsSync(file(url)), url).toBe(true);
+    // Грубата снимка трябва да дойде с първите кадри.
+    expect(kb(s.near.tiny) + kb(s.far.tiny)).toBeLessThanOrEqual(32);
     expect(kb(s.near.low) + kb(s.far.low)).toBeLessThanOrEqual(350);
     expect(kb(s.near.high) + kb(s.far.high)).toBeLessThanOrEqual(1200);
   });

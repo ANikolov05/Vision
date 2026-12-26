@@ -5,6 +5,7 @@ import { buildCourt } from '../../src/engine/build/court';
 import { Geo } from '../../src/engine/build/geo';
 import { buildHall } from '../../src/engine/build/hall';
 import { buildInterior } from '../../src/engine/build/interior';
+import { headGeometry } from '../../src/engine/build/stage';
 import { aisle, banksOf, buildSteps, RAIL } from '../../src/engine/build/stands';
 import { Disposer } from '../../src/engine/core/disposer';
 import type { Materials } from '../../src/engine/core/Materials';
@@ -165,4 +166,27 @@ describe.each(venues.map((v) => [v.id, v] as const))('залата отвътр�
     }
     owner.dispose();
   });
+});
+
+it('главата на прожектора е цяла: по три върха на триъгълник, единични нормали и поредни части', () => {
+  const g = headGeometry();
+  const [p, n, piece] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('piece')];
+  expect(g.index).toBeNull();
+  expect(p.count % 3).toBe(0);
+  for (const a of Object.values(g.attributes)) expect(a.count).toBe(p.count);
+  let bad = 0;
+  for (let i = 0; i < p.count; i += 3) {
+    const u = [0, 1, 2].map((k) => p.getComponent(i + 1, k) - p.getComponent(i, k));
+    const v = [0, 1, 2].map((k) => p.getComponent(i + 2, k) - p.getComponent(i, k));
+    const f = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+    for (let j = i; j < i + 3; j++) {
+      const m = [n.getX(j), n.getY(j), n.getZ(j)] as const;
+      expect(Math.hypot(...m)).toBeCloseTo(1, 1);
+      if (Math.hypot(...f) > 1e-8 && f[0]! * m[0] + f[1]! * m[1] + f[2]! * m[2] <= 0) bad++;
+      expect(piece.getX(j)).toBe(piece.getX(i));
+      if (j) expect(piece.getX(j)).toBeGreaterThanOrEqual(piece.getX(j - 1));
+    }
+  }
+  expect(bad).toBe(0);
+  expect(new Set(piece.array)).toEqual(new Set([0, 1, 2, 3]));
 });

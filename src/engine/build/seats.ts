@@ -1,162 +1,156 @@
 import {
-  Box3, BufferGeometry, Color, CircleGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry,
-  Mesh, Sphere, Vector3, type Camera, type Group,
+  CircleGeometry, Color, Frustum, Matrix4, Sphere, Vector3, type BufferGeometry, type DataTexture, type Group, type PerspectiveCamera,
 } from 'three';
-import { isStand, type SeatMap, type SeatSector } from '../../seatmap';
-import type { SceneState } from '../types';
+import { isStand, type SeatSector } from '../../seatmap';
+import type { PeopleAssets } from '../core/Assets';
 import type { Disposer } from '../core/disposer';
 import type { Materials } from '../core/Materials';
-import type { Detailing } from '../core/Quality';
 import { noise } from '../core/math';
+import type { Detailing } from '../core/Quality';
 import { Look } from '../shaders/seat';
+import type { SceneState } from '../types';
 import { chairLevel, chairs } from './chair';
-import { personGeometry, type Detail } from './people';
+import { IdList, padded, table } from './list';
+import { Crowd } from './people';
+import type { Performer } from './players';
 
-/** Толкова заявки най-много за столове и публика; при повече сектори съседните се рисуват заедно. */
-const MAX_DRAWS = 132;
-
-interface Batch {
-  sectors: number[];
-  floor: boolean;
-  seats: Mesh;
-  seatGeo: BufferGeometry[];
-  crowd: Mesh | null;
-  crowdGeo: Partial<Record<Detail, InstancedBufferGeometry>>;
-  attrs: Record<'iP' | 'iD' | 'iC' | 'iS', InstancedBufferAttribute>;
+/** Ред от столове: отрязък между първото и последното място. */
+interface Row {
+  start: number;
   count: number;
-  box: Box3;
+  a: Vector3;
+  b: Vector3;
   sphere: Sphere;
 }
-
-/** Обща форма, повторена за всяко място. Атрибутите на местата са споделени между нивата на детайл. */
-function instanced(base: BufferGeometry, attrs: Record<string, InstancedBufferAttribute>, count: number, sphere: Sphere | null) {
-  const g = new InstancedBufferGeometry();
-  g.setIndex(base.index);
-  for (const k of ['position', 'normal', 'part']) if (base.hasAttribute(k)) g.setAttribute(k, base.getAttribute(k));
-  for (const k in attrs) g.setAttribute(k, attrs[k]!);
-  g.instanceCount = count;
-  g.boundingSphere = sphere;
-  return g;
+interface Block {
+  s: SeatSector;
+  rows: Row[];
+  sphere: Sphere;
+  d: number;
 }
 
+/**
+ * Всички столове в зала с най-много по една заявка на ниво на детайл. Всяко място е ред в общи таблици;
+ * при движение на камерата се сменят само списъците с номера: кой ред се вижда и колко подробно.
+ */
 export class Seats {
-  readonly batches: Batch[] = [];
-  /** Къде е всяко място: партида и позиция в нея. */
-  private batchOf: Uint16Array;
-  private slotOf: Uint32Array;
+  readonly crowd: Crowd;
+  private readonly blocks: Block[] = [];
+  private lists: IdList[] = [];
+  private spots!: IdList;
   private selected = new Set<number>();
-  private people = new Map<Detail, BufferGeometry>();
-  private near: Mesh[] = [];
+  /** Къде стои човекът и накъде гледа; после състояние, сектор и жребий. Накрая са музикантите и кръгчетата. */
+  private readonly at: Float32Array<ArrayBuffer>;
+  private readonly look: Uint8Array<ArrayBuffer>;
+  private readonly textures: { at: DataTexture; look: DataTexture; sector: DataTexture };
+  /** Първият ред на кръгчето за всяко правостоящо място. */
+  private readonly markOf = new Map<number, number>();
+  private readonly frustum = new Frustum();
+  private readonly matrix = new Matrix4();
+  private readonly seen = new Float64Array(36);
+  private stamp = 1;
 
   constructor(
     private readonly state: SceneState,
     private readonly mats: Materials,
     private readonly owner: Disposer,
     private readonly group: Group,
+    performers: readonly Performer[],
   ) {
-    this.batchOf = new Uint16Array(state.map.count);
-    this.slotOf = new Uint32Array(state.map.count);
+    const { map, open } = state;
+    let rows = map.count + performers.length;
+    for (const s of map.sectors) if (!s.numbered) for (let i = s.start; i < s.start + s.count; i++) this.markOf.set(i, rows++);
+    this.at = new Float32Array(padded(rows));
+    this.look = new Uint8Array(padded(rows));
+    const sector = new Float32Array(Math.max(1, map.sectors.length) * 8);
+    const tint = new Color();
+    for (const s of map.sectors) {
+      tint.set(state.colors[s.index] ?? '#8a8a8a').toArray(sector, s.index * 4);
+      sector[s.index * 4 + 3] = isStand(s) ? (s.numbered ? 0 : 1) : s.numbered ? 3 : 2;
+      sector[(map.sectors.length + s.index) * 4] = Math.atan2(s.facing[0], s.facing[1]);
+    }
+    this.textures = { at: table(this.at, owner), look: table(this.look, owner), sector: table(sector, owner, Math.max(1, map.sectors.length)) };
+    performers.forEach((p, k) => {
+      const id = map.count + k;
+      this.at.set([...p.at, p.yaw], id * 4);
+      this.look.set([p.kind === 'band' ? Look.Performer : Look.Free, 255, 255, Math.floor(p.u * 255)], id * 4);
+    });
+    this.crowd = new Crowd(state, mats, owner, group, this.at, performers, (i) => this.look[i * 4]! >= Look.Selected || !open[map.sectorOf[i]!]);
   }
 
   *build(): Generator<void, void, void> {
-    const { map, open } = this.state;
-    const bases = chairs();
-    const disc = new CircleGeometry(0.19, 8).rotateX(-Math.PI / 2).translate(0, 0.03, 0);
-    const kinds = new Map<string, SeatSector[]>();
+    const { map } = this.state;
+    const pose = [0, 0, 0, 0];
     for (const s of map.sectors) {
       if (!s.count) continue;
-      const key = [open[s.index], s.numbered, s.def.stand, s.def.tier].join();
-      kinds.set(key, [...(kinds.get(key) ?? []), s]);
-    }
-    const per = Math.ceil((map.sectors.length + open.filter(Boolean).length) / MAX_DRAWS);
-    for (const list of kinds.values())
-      for (let i = 0; i < list.length; i += per) {
-        this.addBatch(list.slice(i, i + per), bases, disc);
-        yield;
+      const block: Block = { s, rows: [], sphere: new Sphere(), d: 0 };
+      for (const row of s.rows) {
+        if (!row.count) continue;
+        for (let i = row.start; i < row.start + row.count; i++) {
+          placePerson(this.state, s, i, pose);
+          this.at.set(pose, i * 4);
+          this.look.set([0, s.index & 255, s.index >> 8, Math.floor(noise(i) * 255)], i * 4);
+          const mark = this.markOf.get(i);
+          if (mark !== undefined) {
+            this.at.set(map.position.subarray(i * 3, i * 3 + 3), mark * 4);
+            this.look.set([0, s.index & 255, s.index >> 8, 0], mark * 4);
+          }
+        }
+        const [a, b] = [row.start, row.start + row.count - 1].map((i) => new Vector3().fromArray(map.position, i * 3)) as [Vector3, Vector3];
+        const sphere = new Sphere(a.clone().lerp(b, 0.5), a.distanceTo(b) / 2 + (s.numbered ? 1.2 : 2));
+        sphere.center.y += 0.8;
+        block.rows.push({ start: row.start, count: row.count, a, b, sphere });
+        if (block.rows.length === 1) block.sphere.copy(sphere);
+        else block.sphere.union(sphere);
       }
-    // Публиката ползва готовите форми; тук се правят предварително, за да не засичат кадър.
-    for (const d of [3, 2, 1, 0] as const) {
-      this.person(d);
+      if (block.rows.length) this.blocks.push(block);
       yield;
     }
-  }
-
-  private person(d: Detail): BufferGeometry {
-    let g = this.people.get(d);
-    if (!g) this.people.set(d, (g = personGeometry(d)));
-    return g;
-  }
-
-  private addBatch(sectors: SeatSector[], chair: BufferGeometry[], disc: BufferGeometry): void {
-    const { map, open, colors } = this.state;
-    const n = sectors.reduce((a, s) => a + s.count, 0);
-    const attrs = {
-      iP: new InstancedBufferAttribute(new Float32Array(n * 3), 3),
-      iD: new InstancedBufferAttribute(new Float32Array(n * 4), 4),
-      iC: new InstancedBufferAttribute(new Uint8Array(n * 4), 4, true),
-      iS: new InstancedBufferAttribute(new Float32Array(n), 1),
+    for (let i = 0; i < map.count; i++) this.write(i);
+    const all = this.blocks.reduce((a, b) => a + (b.s.numbered ? b.s.count : 0), 0);
+    const add = (l: IdList) => {
+      this.group.add(l.mesh);
+      return l;
     };
-    attrs.iS.setUsage(DynamicDrawUsage);
-    // Разбъркан ред: на слаби устройства се рисуват само първите от списъка и дупките са равномерни.
-    const order: number[] = [];
-    for (const s of sectors) for (let i = s.start; i < s.start + s.count; i++) order.push(i);
-    const key = new Map(order.map((i) => [i, noise(i, 7)]));
-    order.sort((a, b) => key.get(a)! - key.get(b)!);
-
-    const first = sectors[0]!;
-    const batch = this.batches.length;
-    const box = new Box3();
-    const p = new Vector3();
-    const tint = new Map(sectors.map((s) => [s.index, new Color(colors[s.index] ?? '#8a8a8a')]));
-    order.forEach((seat, slot) => {
-      const s = map.sectors[map.sectorOf[seat]!]!;
-      seatPosition(map, s, seat, p);
-      box.expandByPoint(p);
-      p.toArray(attrs.iP.array, slot * 3);
-      const u = noise(seat);
-      attrs.iD.array.set([Math.atan2(s.facing[0], s.facing[1]), s.index, u, s.numbered ? 1 : 1.27 + 0.12 * (noise(seat, 5) - 0.5)], slot * 4);
-      const c = tint.get(s.index)!;
-      attrs.iC.array.set([c.r * 255, c.g * 255, c.b * 255, isStand(s) ? (s.numbered ? 0 : 85) : s.numbered ? 255 : 170], slot * 4);
-      this.batchOf[seat] = batch;
-      this.slotOf[seat] = slot;
-    });
-    box.min.x -= 0.4;
-    box.min.z -= 0.4;
-    box.max.x += 0.4;
-    box.max.z += 0.4;
-    box.max.y += 2;
-    const sphere = box.getBoundingSphere(new Sphere());
-
-    const seatGeo = (first.numbered ? chair : [disc]).map((g) => this.owner.add(instanced(g, attrs, n, sphere)));
-    const seats = this.mesh(seatGeo[seatGeo.length - 1]!, first.numbered ? this.mats.seat : this.mats.spot, 0);
-    const b: Batch = {
-      sectors: sectors.map((s) => s.index), floor: !isStand(first), seats, seatGeo, crowd: null, crowdGeo: {}, attrs, count: n, box, sphere,
-    };
-    if (open[first.index]) {
-      b.crowd = this.mesh(this.crowdGeo(b, 3), this.mats.crowdFar, -1);
-    }
-    this.batches.push(b);
-    for (const seat of order) this.write(seat);
+    this.lists = chairs().map((g) => add(new IdList(g, this.mats.seat, all, 0, this.owner)));
+    const disc = new CircleGeometry(0.19, 8).rotateX(-Math.PI / 2).translate(0, 0.03, 0);
+    this.spots = add(new IdList(disc, this.mats.spot, this.markOf.size, 0, this.owner));
+    this.crowd.build();
+    yield;
   }
 
-  private mesh(g: BufferGeometry, m: Mesh['material'], order: number): Mesh {
-    const mesh = new Mesh(g, m);
-    mesh.renderOrder = order;
-    mesh.matrixAutoUpdate = false;
-    this.group.add(mesh);
-    return mesh;
+  /** Форма с атрибутите на стол: с нея се пробват програмите на материалите, преди да потрябват. */
+  get shape(): BufferGeometry | undefined {
+    return this.lists[0]?.mesh.geometry;
   }
 
-  private crowdGeo(b: Batch, d: Detail): InstancedBufferGeometry {
-    return (b.crowdGeo[d] ??= this.owner.add(instanced(this.person(d), b.attrs, b.count, b.sphere)));
+  /** Таблиците на тази сцена стават действащите. Вика се при смяната ѝ. */
+  bind(): void {
+    const U = this.mats.uniforms;
+    U.uSeatA.value = this.textures.at;
+    U.uSeatS.value = this.textures.look;
+    U.uSector.value = this.textures.sector;
+    this.crowd.bind();
+    this.stamp++;
+  }
+
+  /** Поема пристигналите хора. */
+  *setPeople(assets: PeopleAssets): Generator<void, void, void> {
+    yield* this.crowd.setPeople(assets);
+    this.stamp++;
   }
 
   private write(seat: number): void {
     const { map, status, open } = this.state;
     const look = !open[map.sectorOf[seat]!] ? Look.Closed : this.selected.has(seat) ? Look.Selected : (status[seat] ?? 0);
-    const { iS } = this.batches[this.batchOf[seat]!]!.attrs;
-    iS.array[this.slotOf[seat]!] = look;
-    iS.needsUpdate = true;
+    this.look[seat * 4] = look;
+    const mark = this.markOf.get(seat);
+    if (mark !== undefined) this.look[mark * 4] = look;
+  }
+
+  private written(): void {
+    this.textures.look.needsUpdate = true;
+    this.stamp++;
   }
 
   select(seats: readonly number[]): void {
@@ -164,6 +158,7 @@ export class Seats {
     this.selected = new Set(seats);
     for (const s of before) this.write(s);
     for (const s of seats) this.write(s);
+    this.written();
   }
 
   isSelected(seats: readonly number[]): boolean {
@@ -174,125 +169,113 @@ export class Seats {
     if (status.length !== this.state.map.count) throw new RangeError('Състоянията не са за тази подредба на залата');
     this.state.status = status;
     for (let i = 0; i < this.state.map.count; i++) this.write(i);
+    this.written();
   }
 
-  /** Избира ниво на детайл за всеки сектор според разстоянието до камерата. */
-  update(camera: Camera, q: Detailing): void {
+  /** Хората около избраното място; `wedge` е ширината на погледа в радиани. */
+  setNear(eye: Vector3 | null, focus: Vector3, sill: number, q: Detailing, wedge: number): void {
+    this.crowd.setNear(eye, focus, sill, q, wedge);
+    this.stamp++;
+  }
+
+  /** Кои места се виждат и с какъв детайл. Без промяна от миналия кадър не прави нищо. */
+  update(camera: PerspectiveCamera, q: Detailing): void {
     const house = this.mats.uniforms.uHouse.value;
     const act = this.mats.uniforms.uAct.value;
-    for (const b of this.batches) {
-      const d = b.box.distanceToPoint(camera.position);
-      const active = b.sectors.includes(act);
-      if (b.seatGeo.length > 1) b.seats.geometry = b.seatGeo[chairLevel(d, active, q)]!;
-      if (!b.crowd) continue;
-      // При работна светлина публиката по трибуните е свита до нула: няма смисъл да се рисува.
-      b.crowd.visible = !(house > 0.995 && (!b.floor || (active && b.sectors.length === 1)));
-      const mid = d < q.mid * (b.crowd.material === this.mats.crowd ? 1.1 : 1);
-      const g = this.crowdGeo(b, mid ? 2 : 3);
-      g.instanceCount = !mid && d > q.thinFrom ? Math.ceil(b.count * q.thin) : b.count;
-      b.crowd.geometry = g;
-      b.crowd.material = mid ? this.mats.crowd : this.mats.crowdFar;
-    }
-  }
-
-  /**
-   * Хората около избраното място, с повече детайл. Тези непосредствено пред очите и тези, които
-   * закриват центъра, се смаляват: зрителят усеща ред пред себе си, но вижда сцената.
-   */
-  setNear(eye: Vector3 | null, focus: Vector3, sill: number, q: Detailing): void {
-    for (const m of this.near) {
-      this.group.remove(m);
-      m.geometry.dispose();
-    }
-    this.near = [];
-    const U = this.mats.uniforms.uNear.value;
-    if (!eye) {
-      U.set(0, -1000, 0, 0);
-      return;
-    }
-    const { map, open } = this.state;
-    U.set(eye.x, eye.y - 1.24, eye.z, q.near);
-    const at = new Vector3(U.x, U.y, U.z);
-    const p = new Vector3();
-    const lists: { seat: number; scale: number }[][] = [[], []];
-    const dir = new Vector3(focus.x - eye.x, 0, focus.z - eye.z);
-    const reach = dir.length() || 1;
-    dir.divideScalar(reach);
-    for (const b of this.batches) {
-      if (!b.crowd || b.box.distanceToPoint(at) > q.near) continue;
-      for (const si of b.sectors) {
-        const s = map.sectors[si]!;
-        if (!open[si]) continue;
-        for (let i = s.start; i < s.start + s.count; i++) {
-          seatPosition(map, s, i, p);
-          const d = p.distanceTo(at);
-          if (d >= q.near || this.selected.has(i)) continue;
-          const base = s.numbered ? 1 : 1.27;
-          const scale = manage(p, eye, dir, reach, sill, base);
-          if (scale > 0) lists[d < q.fine ? 0 : 1]!.push({ seat: i, scale });
-        }
+    if (!this.moved(camera, [house, act, q.near, this.stamp])) return;
+    this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.matrix);
+    const eye = camera.position;
+    const { lists, spots, crowd, frustum } = this;
+    for (const l of lists) l.n = 0;
+    spots.n = 0;
+    crowd.begin(camera, frustum, q);
+    // Отпред назад: закритото отпада още преди да се оцвети.
+    for (const b of this.blocks) b.d = eye.distanceTo(b.sphere.center) - b.sphere.radius;
+    this.blocks.sort((a, b) => a.d - b.d);
+    const dot = new Vector3();
+    for (const b of this.blocks) {
+      if (!frustum.intersectsSphere(b.sphere)) continue;
+      const active = house > 0 && b.s.index === act;
+      const people = crowd.shown && house < 0.995 && this.state.open[b.s.index]!;
+      for (const row of b.rows) {
+        if (!frustum.intersectsSphere(row.sphere)) continue;
+        const d = Math.sqrt(toRow(eye, row));
+        const end = row.start + row.count;
+        if (b.s.numbered) {
+          const level = chairLevel(d, active, q);
+          if (level > 1 || active) for (let i = row.start; i < end; i++) lists[level]!.add(i);
+          else
+            // Дългите редове отблизо: подробни са само столовете, до които сме, и не се пращат тези встрани.
+            for (let i = row.start; i < end; i++) {
+              dot.fromArray(this.state.map.position, i * 3);
+              dot.y += 0.45;
+              if (!frustum.intersectsSphere(NEAR_CHAIR.set(dot, 0.6))) continue;
+              lists[chairLevel(eye.distanceTo(dot) - 0.4, false, q)]!.add(i);
+            }
+        } else if (house > 0 && active) for (let i = row.start; i < end; i++) spots.add(this.markOf.get(i)!);
+        else if (this.selected.size) for (let i = row.start; i < end; i++) if (this.selected.has(i)) spots.add(this.markOf.get(i)!);
+        if (people) crowd.addRow(row.start, end, d);
       }
     }
-    lists.forEach((list, detail) => {
-      const n = list.length;
-      if (!n) return;
-      const attrs = {
-        iP: new InstancedBufferAttribute(new Float32Array(n * 3), 3),
-        iD: new InstancedBufferAttribute(new Float32Array(n * 4), 4),
-        iC: new InstancedBufferAttribute(new Uint8Array(n * 4), 4, true),
-        iS: new InstancedBufferAttribute(new Float32Array(n), 1),
-      };
-      list.forEach(({ seat, scale }, k) => {
-        const from = this.batches[this.batchOf[seat]!]!.attrs;
-        const slot = this.slotOf[seat]!;
-        for (const key of ['iP', 'iD', 'iC'] as const) {
-          const size = attrs[key].itemSize;
-          for (let j = 0; j < size; j++) attrs[key].array[k * size + j] = from[key].array[slot * size + j]!;
-        }
-        attrs.iD.array[k * 4 + 3] = scale;
-      });
-      const m = this.mesh(instanced(this.person(detail as Detail), attrs, n, new Sphere(at, q.near + 2)), this.mats.crowdNear, -2);
-      this.near.push(m);
-    });
+    for (const l of lists) l.commit();
+    spots.commit();
+    crowd.end();
   }
 
-  release(): void {
-    for (const m of this.near) m.geometry.dispose();
+  private moved(camera: PerspectiveCamera, rest: readonly number[]): boolean {
+    const now = [...camera.matrixWorldInverse.elements, ...camera.projectionMatrix.elements, ...rest];
+    let same = true;
+    for (let i = 0; i < now.length; i++)
+      if (this.seen[i] !== now[i]) {
+        same = false;
+        this.seen[i] = now[i]!;
+      }
+    return !same;
   }
 
   dispose(): void {
-    this.release();
-    this.near = [];
+    this.crowd.dispose();
   }
 }
 
-/** Мястото на пода. Правостоящите са леко разместени, за да не стоят в решетка. */
-function seatPosition(map: SeatMap, s: SeatSector, seat: number, out: Vector3): Vector3 {
-  out.fromArray(map.position, seat * 3);
+const NEAR_CHAIR = new Sphere();
+const TMP = new Vector3();
+const DIR = new Vector3();
+
+/** Квадрат на разстоянието до реда. */
+function toRow(p: Vector3, row: Row): number {
+  const dir = DIR.subVectors(row.b, row.a);
+  const t = Math.min(1, Math.max(0, TMP.subVectors(p, row.a).dot(dir) / (dir.lengthSq() || 1)));
+  return TMP.copy(row.a).addScaledVector(dir, t).distanceToSquared(p);
+}
+
+/**
+ * Къде стои човекът и накъде гледа: x, y, z и завъртане. Седналите са на стола си и леко са обърнати към центъра.
+ * Правостоящите не са в решетка: отпред са по-нагъсто, разместени са и гледат към сцената.
+ */
+export function placePerson({ map, venue, mode }: Pick<SceneState, 'map' | 'venue' | 'mode'>, s: SeatSector, seat: number, out: number[]): void {
+  let [x, z] = [map.position[seat * 3]!, map.position[seat * 3 + 2]!];
+  const [fx, fz] = s.facing;
   if (s.def.shape.kind === 'standing') {
-    const r = s.def.shape.spacing * 0.55;
-    out.x += (noise(seat, 1) - 0.5) * r;
-    out.z += (noise(seat, 2) - 0.5) * r;
+    const { spacing } = s.def.shape;
+    const n = s.rows.length;
+    const t = (map.rowOf[seat]! + 0.55) / n;
+    const pull = 0.26 * t * (1 - t) * n * spacing;
+    const r = spacing * 0.62;
+    const side = (map.rowOf[seat]! % 2 ? 0.25 : -0.25) * spacing + (noise(seat, 1) - 0.5) * r;
+    const on = pull + (noise(seat, 2) - 0.5) * r;
+    x += fx * on + fz * side;
+    z += fz * on - fx * side;
   }
-  return out;
-}
-
-/** Мащаб на човек близо до камерата; 0 го скрива. */
-function manage(p: Vector3, eye: Vector3, dir: Vector3, reach: number, sill: number, base: number): number {
-  const TOP = 1.44;
-  const [dx, dz] = [p.x - eye.x, p.z - eye.z];
-  const flat = Math.hypot(dx, dz);
-  // Съседните места са на половин метър: главите там запълват екрана при оглеждане.
-  if (flat < 0.72) return 0;
-  const head = Math.hypot(flat, p.y + 1.2 * base - eye.y);
-  let scale = base * (0.68 + 0.32 * Math.min(1, Math.max(0, (head - 0.9) / 1.5)));
-  const ahead = dx * dir.x + dz * dir.z;
-  const aside = Math.abs(dx * dir.z - dz * dir.x);
-  if (ahead > 0 && aside < 0.42 + ahead * 0.1) {
-    // Линията от очите до пода на сцената при предния ѝ край минава над главата.
-    const line = eye.y + ((sill - eye.y) * ahead) / reach;
-    scale = Math.min(scale, Math.max(0.64 * base, (line - p.y) / TOP));
-  }
-  // По стръмна трибуна смаленият човек отпред потъва зад облегалката си: по-добре празен стол.
-  return p.y + 1.2 * scale < eye.y - 0.5 && scale < 0.76 * base ? 0 : scale;
+  const [cx, cz] = mode === 'concert' ? venue.stage.center : venue.floor.center;
+  const base = Math.atan2(fx, fz);
+  let turn = Math.atan2(cx - x, cz - z) - base;
+  turn = ((turn + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  const wobble = noise(seat, 3) - 0.5;
+  const yaw = s.numbered ? base + Math.max(-0.2, Math.min(0.2, turn * 0.5)) + wobble * 0.14 : base + turn + wobble * 0.75;
+  out[0] = x;
+  out[1] = map.position[seat * 3 + 1]!;
+  out[2] = z;
+  out[3] = yaw;
 }

@@ -176,7 +176,6 @@ const venue: VenueInput = {
       { width: 4.6, height: 5.8, at: [13.7, 7.6, 1.6], turn: -22 },
     ],
   },
-  exterior: { cityLights: 260 },
   stands: [
     { id: 'north', name: { bg: 'Северна трибуна', en: 'North stand' } },
     { id: 'east', name: { bg: 'Източна трибуна', en: 'East stand' } },

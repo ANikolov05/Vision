@@ -7,7 +7,7 @@ import { mainScreen, rigLights } from '../core/Lights';
 import type { Materials } from '../core/Materials';
 import { blend, insideRing, noise, shade, stageSpace } from '../core/math';
 import { Geo, Mat, type P3 } from './geo';
-import { bar, box, place, STANDING, strap, truss, type Frame, type Side } from './rig';
+import { bar, box, layered, place, STANDING, strap, truss, type Frame, type Side } from './rig';
 
 /** Размерите в прототипа, спрямо които се мащабира всичко по сцената. */
 const REF = { width: 23.7, depth: 15.4 };
@@ -260,8 +260,17 @@ function speakers({ venue, f, w, h, top }: Plan, { props: [solid, , more], gear:
   function sub(x: number, y: number, z: number): void {
     solid.use(Mat.Plastic);
     box(solid, f, [x, y + 0.3, z], [1.12, 0.6, 0.9], '#1b1a20', STANDING);
+    // Решетка в метална рамка, дръжки отстрани и пръстените на двата говорителя зад решетката.
+    solid.use(Mat.Fabric, 0.9);
+    box(solid, f, [x, y + 0.3, z + 0.452], [1.02, 0.5, 0.012], '#24232a', ['front']);
+    more.use(Mat.Metal);
+    for (const s of [-1, 1]) {
+      box(more, f, [x + s * 0.54, y + 0.3, z + 0.45], [0.05, 0.6, 0.03], '#4e4e56', ['front', 'left', 'right']);
+      box(more, f, [x, y + 0.3 + s * 0.28, z + 0.45], [1.1, 0.04, 0.03], '#4e4e56', ['front', 'top']);
+      box(more, f, [x + s * 0.562, y + 0.36, z], [0.012, 0.1, 0.3], '#3a3a42', ['left', 'right']);
+    }
     more.use(Mat.Fabric);
-    for (const s of [-0.27, 0.27]) bar(more, f, [x + s, y + 0.3, z + 0.451], [x + s, y + 0.3, z + 0.455], { r: 0.23, n: 10, caps: 1 }, '#0d0d10');
+    for (const s of [-0.26, 0.26]) bar(more, f, [x + s, y + 0.3, z + 0.459], [x + s, y + 0.3, z + 0.462], { r: 0.2, n: 14, caps: 1 }, '#121216');
   }
   if (h > 1 && pit(venue) > 1.6) {
     const count = Math.max(2, Math.floor((w * 0.8) / 2.6));
@@ -319,47 +328,6 @@ function backline({ f, w, d, h, kw, kd }: Plan, { props: [g, mid, fine] }: Stage
     fine.use(Mat.Metal);
     for (const e of [-1, 1]) box(fine, f, [x * w + e * 0.55, h + 0.1 + s * 0.35, z * d + 0.312], [0.05, s * 0.7, 0.012], '#8d8e95', ['front']);
     box(fine, f, [x * w, h + 0.1 + s * 0.7, z * d + 0.312], [1.1, 0.045, 0.012], '#8d8e95', ['front', 'top']);
-  }
-}
-
-/** Барабани и клавир: на същите места, на които ги държат музикантите от src/engine/people. */
-export function buildInstruments(venue: Venue, [g, mid, fine]: StageParts['props']): void {
-  for (const s of bandSpots(venue)) {
-    if (s.pose !== 'drums' && s.pose !== 'keys') continue;
-    const f = place((x, y, z) => [x, y, z], s.at, s.yaw);
-    if (s.pose === 'keys') {
-      g.use(Mat.Plastic);
-      box(g, f, [0, 0.935, 0.47], [1.24, 0.09, 0.3], BLACK);
-      mid.use(Mat.Plain);
-      box(mid, f, [0, 0.986, 0.4], [1.12, 0.012, 0.13], '#cfcdc8', ['top']);
-      mid.use(Mat.Metal);
-      for (const [i, x] of [[-1, -0.42], [-1, 0.42], [1, -0.42], [1, 0.42]] as const)
-        bar(mid, f, [x, 0.89, 0.47 + i * 0.14], [x, 0.01, 0.47 - i * 0.2], { r: 0.016, n: 4 }, '#77787f');
-      continue;
-    }
-    const drum = (c: P3, axis: P3, r: number, h: number, n = 12) => {
-      const [a, b] = [-0.5, 0.5].map((k): P3 => [c[0] + axis[0] * h * k, c[1] + axis[1] * h * k, c[2] + axis[2] * h * k]) as [P3, P3];
-      g.use(Mat.Lacquer);
-      bar(g, f, a, b, { r, n }, shade(venue.theme.primary, 0.8));
-      g.use(Mat.Plain);
-      bar(g, f, b, [b[0] + axis[0] * 0.005, b[1] + axis[1] * 0.005, b[2] + axis[2] * 0.005], { r: r * 0.99, n, caps: 1 }, '#c9c4bb');
-      mid.use(Mat.Metal);
-      bar(mid, f, [b[0] - axis[0] * 0.02, b[1] - axis[1] * 0.02, b[2] - axis[2] * 0.02], [b[0] + axis[0] * 0.012, b[1] + axis[1] * 0.012, b[2] + axis[2] * 0.012], { r: r * 1.035, n }, '#a9aab0');
-    };
-    drum([0, 0.29, 0.92], [0, 0, 1], 0.28, 0.42, 16);
-    drum([0.24, 0.6, 0.5], [0, 1, -0.08], 0.18, 0.15);
-    drum([0.17, 0.8, 0.84], [0, 0.94, -0.33], 0.15, 0.2);
-    drum([-0.17, 0.8, 0.84], [0, 0.94, -0.33], 0.165, 0.22);
-    drum([-0.47, 0.46, 0.52], [0, 1, 0], 0.2, 0.38);
-    for (const [x, y, z, r] of [[0.55, 0.92, 0.52, 0.18], [0.5, 1.22, 0.98, 0.22], [-0.64, 1.14, 0.9, 0.25]] as const) {
-      g.use(Mat.Metal);
-      bar(g, f, [x, y, z], [x, y + 0.014, z - 0.004], { r, n: 12, caps: 2 }, '#c79a4c');
-      fine.use(Mat.Metal);
-      bar(fine, f, [x, y, z], [x, 0.01, z], { r: 0.012, n: 3 }, '#77787f');
-    }
-    g.use(Mat.Plastic);
-    bar(g, f, [0, 0.38, 0], [0, 0.45, 0], { r: 0.17, n: 8, caps: 1 }, BLACK);
-    bar(g, f, [0, 0, 0], [0, 0.38, 0], { r: 0.022, n: 4 }, BLACK);
   }
 }
 
@@ -542,7 +510,7 @@ export function buildLights(venue: Venue, mats: Materials, owner: Disposer): Lig
 }
 
 /** Тялото на една глава. `piece`: 0 основа, 1 вилка, 2 глава, 3 леща; главата гледа към -y. */
-function headGeometry(): BufferGeometry {
+export function headGeometry(): BufferGeometry {
   const at: Frame = (x, y, z) => [x, y, z];
   const pieces = [new Geo(), new Geo(), new Geo(), new Geo()] as const;
   const [base, yoke, head, lens] = pieces;
@@ -556,11 +524,8 @@ function headGeometry(): BufferGeometry {
   bar(head, at, [0, 0.22, 0], [0, 0.2, 0], { r: 0.04, r2: 0.12, n: 8 }, DARK);
   bar(head, at, [0, 0.02, 0], [0, -0.24, 0], { r: 0.185, r2: 0.17, n: 8 }, BLACK);
   bar(lens, at, [0, -0.215, 0], [0, -0.225, 0], { r: 0.155, n: 8, caps: 1 }, '#ffffff');
-  const built = pieces.map((p) => p.build());
-  const join = (name: 'position' | 'normal') => built.flatMap((b) => [...b.getAttribute(name).array]);
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(join('position')), 3));
-  g.setAttribute('normal', new BufferAttribute(new Float32Array(join('normal')), 3));
-  g.setAttribute('piece', new BufferAttribute(new Float32Array(built.flatMap((b, i) => Array<number>(b.getAttribute('position').count).fill(i))), 1));
+  const { geometry: g, ends } = layered(pieces);
+  const piece = new Float32Array(ends[3]!).map((_, i) => ends.findIndex((end) => i < end));
+  g.setAttribute('piece', new BufferAttribute(piece, 1));
   return g;
 }
